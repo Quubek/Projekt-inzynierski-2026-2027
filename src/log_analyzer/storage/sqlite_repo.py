@@ -77,7 +77,7 @@ def pobierz_analize(analysis_id: str) -> str | None:
     return wynik[0] if wynik else None
 
 
-def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rule_id=None, query=None) -> dict:
+def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rule_id=None, query=None, source=None) -> dict:
     result = {"findings": [], "total": 0, "limit": limit, "offset": offset}
     if not SCIEZKA_BAZY.is_file():
         return result
@@ -86,6 +86,9 @@ def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rul
         if value is not None:
             conditions.append(f"{field} = ?")
             params.append(value)
+    if source:
+        conditions.append("coalesce(json_extract(finding_json, '$.source'), 'rules') IN (?, 'both')")
+        params.append(source)
     if rule_id:
         conditions.append("instr(rule_ids, ?) > 0")
         params.append(f"|{rule_id}|")
@@ -158,6 +161,31 @@ def _report_hosts_query(where=""):
             "json_each(raport_json, '$.hosts') AS listed_host" + where)
 
 
+_REPORT_KIND_SQL = """CASE
+    WHEN json_extract(raport_json, '$.report_kind') IN ('groups', 'findings', 'events')
+        THEN json_extract(raport_json, '$.report_kind')
+    WHEN coalesce(json_array_length(raport_json, '$.findings'), 0) > 0
+        OR json_type(raport_json, '$.finding') = 'object' THEN 'findings'
+    WHEN coalesce(json_array_length(raport_json, '$.group_ids'), 0) > 0
+        OR nullif(json_extract(raport_json, '$.group_id'), '') IS NOT NULL THEN 'groups'
+    ELSE 'legacy' END"""
+
+_REPORT_GROUPS_SQL = """SELECT value AS group_id FROM json_each(raport_json, '$.source_group_ids')
+    UNION SELECT value FROM json_each(raport_json, '$.group_ids')
+    UNION SELECT json_extract(raport_json, '$.group_id')
+    UNION SELECT json_extract(raport_json, '$.finding.details.group_id')
+    UNION SELECT json_extract(value, '$.details.group_id') FROM json_each(raport_json, '$.findings')"""
+
+
+def _report_group_ids(report):
+    findings = [*report.get("findings", [])]
+    if report.get("finding"):
+        findings.append(report["finding"])
+    ids = [*report.get("source_group_ids", []), *report.get("group_ids", []), report.get("group_id")]
+    ids.extend(item.get("details", {}).get("group_id") for item in findings)
+    return list(dict.fromkeys(value for value in ids if isinstance(value, str) and value))
+
+
 def pobierz_historie_raportow(
     *,
     limit: int = 25,
@@ -165,6 +193,8 @@ def pobierz_historie_raportow(
     host: str | None = None,
     unknown_host: bool = False,
     report_id_query: str | None = None,
+    query: str | None = None,
+    report_kind: str | None = None,
     created_from: str | None = None,
     created_before: str | None = None,
 ) -> dict:
@@ -187,6 +217,13 @@ def pobierz_historie_raportow(
     if report_id_query:
         conditions.append("instr(lower(report_id), lower(?)) > 0")
         parameters.append(report_id_query)
+    if query:
+        conditions.append("(instr(lower(report_id), lower(?)) > 0 OR EXISTS (SELECT 1 FROM ("
+                          + _REPORT_GROUPS_SQL + ") WHERE instr(lower(group_id), lower(?)) > 0))")
+        parameters.extend([query, query])
+    if report_kind:
+        conditions.append("(" + _REPORT_KIND_SQL + ") = ?")
+        parameters.append(report_kind)
     if created_from:
         conditions.append("julianday(created_at) >= julianday(?)")
         parameters.append(created_from)
@@ -219,7 +256,7 @@ def pobierz_historie_raportow(
         ).fetchone()
         history["latest_created_at"] = latest[0] if latest else None
         rows = connection.execute(
-            "SELECT report_id, created_at, host, raport_json FROM raporty"
+            "SELECT report_id, created_at, host, raport_json, " + _REPORT_KIND_SQL + " AS report_kind FROM raporty"
             + where + order + " LIMIT ? OFFSET ?",
             [*parameters, limit, offset],
         ).fetchall()
@@ -236,5 +273,7 @@ def pobierz_historie_raportow(
             "liczba_zdarzen_bez_hosta": report.get("liczba_zdarzen_bez_hosta", 0),
             "liczba_zdarzen": report.get("liczba_zdarzen"),
             "podsumowanie": report.get("tresc", {}).get("obserwacja") or report.get("tresc", {}).get("podsumowanie", ""),
+            "report_kind": row["report_kind"],
+            "group_ids": _report_group_ids(report),
         })
     return history

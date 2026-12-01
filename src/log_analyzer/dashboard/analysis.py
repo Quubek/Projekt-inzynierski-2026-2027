@@ -1,4 +1,4 @@
-"""Jednolity przepływ analizy: reguły, a potem model dla nieobjętych wpisów."""
+"""Analiza regułami i modelem oraz wybór źródeł do raportu."""
 
 import os
 import hashlib
@@ -15,10 +15,14 @@ from log_analyzer.contracts import (
     MAX_LOG_LINES, AnalysisResponse, AnalyzeRequest, ModelDetectionRequest, ModelPredictionRequest,
 )
 from log_analyzer.dashboard.models import _trace_rows
+from log_analyzer.dashboard.model_picker import render_model_picker
+from log_analyzer.detection.model_choices import choice_metadata, preferred_model
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
 from log_analyzer.dashboard.navigation import navigate
-from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, event_time, ml_group_text
+from log_analyzer.dashboard.report_flow import render_report_selection
+from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, FINDING_SOURCE_FILTERS, event_time, ml_group_text, finding_source_matches
+from log_analyzer.dashboard.pagination import page_controls
 from log_analyzer.dashboard.feedback import working_message
 from log_analyzer.parsing.addresses import addresses_for_event, all_addresses
 
@@ -54,7 +58,7 @@ def render_analysis_result(result: AnalysisResponse) -> None:
                    help="Tabele wykryć, grup i wpisów oraz pobieranie JSON i CSV.")
     levels = Counter(event.log_level for event in result.events)
     st.caption(
-        f"Zdarzenia: {len(result.events)} · WARN: {levels['WARN']} · Komponenty: "
+        f"W całej analizie: zdarzenia: {len(result.events)} · WARN: {levels['WARN']} · Komponenty: "
         f"{len({event.component for event in result.events})} · Grupy: {len(result.groups)} · Wykrycia: {len(result.findings)}"
     )
     detection_text = {
@@ -78,22 +82,28 @@ def render_analysis_result(result: AnalysisResponse) -> None:
     if result.findings:
         st.button("Przejdź do wykryć tej analizy", key="analysis_findings", on_click=navigate,
                   args=("findings",), kwargs={"analysis_id": result.analysis_id})
-    events, groups = st.tabs(["Zdarzenia", "Grupy zdarzeń"])
+    events, groups, findings = st.tabs(["Zdarzenia", "Grupy zdarzeń", "Wskazania reguł i modeli"])
     with events:
         filtered = filter_events(result)
-        st.caption(f"Wyświetlane wpisy: {len(filtered)} z {len(result.events)}. Wybierz wiersz, aby zobaczyć źródło i parametry.")
+        start, size, page = page_controls(len(filtered), f"events_{result.analysis_id}",
+                                          st.session_state.get(f"saved_event_filters_{result.analysis_id}", {}))
+        visible = filtered[start:start + size]
+        if not filtered:
+            st.info("Brak wyników dla wybranych filtrów.")
+        st.caption("Zaznacz wiersz, aby zobaczyć oryginalny log i parametry. Stronicowanie dotyczy tylko podglądu.")
         table = st.dataframe([{
             "Nr wpisu": event.source_line,
             "Czas": event_time(event), "Poziom logu": event.log_level or "Nie podano",
             "Komponent": event.component,
             "Operacja": EVENT_TYPES.get(event.event_type, event.event_type),
             **event_address_columns(event),
-        } for event in filtered], hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-            key=f"analysis_events_{result.analysis_id}_{hashlib.sha256('|'.join(e.event_id for e in filtered).encode()).hexdigest()[:12]}")
-        if table.selection.rows and table.selection.rows[0] < len(filtered):
-            render_event_details(filtered[table.selection.rows[0]])
+        } for event in visible], hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+            key=f"analysis_events_{result.analysis_id}_{page}_{size}_{hashlib.sha256('|'.join(e.event_id for e in filtered).encode()).hexdigest()[:12]}")
+        if table.selection.rows and table.selection.rows[0] < len(visible):
+            render_event_details(visible[table.selection.rows[0]])
         st.caption("Czasy z jawną strefą przeliczono na UTC. Pozostałe pozostają czasami źródłowymi.")
     with groups:
+        start, size, _ = page_controls(len(result.groups), f"groups_{result.analysis_id}")
         if result.groups:
             by_id = {event.event_id: event for event in result.events}
             st.dataframe([{
@@ -104,9 +114,29 @@ def render_analysis_result(result: AnalysisResponse) -> None:
                 "Priorytet ML (wstępny)": PRIORITIES.get(group.ml_priority, "—"),
                 "Typ score": group.ml_score_type or "—",
                 "Model": group.model_version or "—",
-            } for group in result.groups], hide_index=True, width="stretch")
+            } for group in result.groups[start:start + size]], hide_index=True, width="stretch")
         else:
             st.caption("Dla tych wpisów nie utworzono grup zdarzeń.")
+    with findings:
+        source_key = f"analysis_finding_source_{result.analysis_id}"
+        if source_key not in st.session_state:
+            st.session_state[source_key] = st.session_state.get("saved_" + source_key, "all")
+        source = st.selectbox("Źródło wskazania", list(FINDING_SOURCE_FILTERS), key=source_key,
+                              format_func=FINDING_SOURCE_FILTERS.get)
+        st.session_state["saved_" + source_key] = source
+        st.caption("Filtr dotyczy wskazań. Tabele zdarzeń i grup zachowują własny zakres. Reguły + model należą do obu filtrów.")
+        st.button("Wyczyść filtr wskazań", key=f"clear_{source_key}",
+                  on_click=lambda: st.session_state.update({source_key: "all", "saved_" + source_key: "all"}))
+        matching = [item for item in result.findings if finding_source_matches(item, source)]
+        start, size, _ = page_controls(len(matching), f"analysis_findings_{result.analysis_id}", source)
+        if matching:
+            from log_analyzer.detection.catalog import finding_title
+            st.dataframe([{"Wskazanie": finding_title(item), "Źródło": {"rules": "Reguły", "ml": "Model ML", "both": "Reguły + model"}[item.source],
+                           "Zdarzenia": len(item.event_ids), "Uzasadnienie": item.reason} for item in matching[start:start + size]],
+                         hide_index=True, width="stretch")
+        else:
+            st.info("Brak wyników dla wybranych filtrów.")
+    render_report_selection(result)
     with st.expander("Uwagi do wyniku"):
         if not result.warnings:
             st.caption("Brak dodatkowych uwag do tej analizy.")
@@ -117,13 +147,16 @@ def render_analysis_result(result: AnalysisResponse) -> None:
             st.text(diagnostic)
     with st.expander("Pełna odpowiedź analizy"):
         st.json(result.model_dump(mode="json"))
-    if result.groups:
-        render_group_reporting(result)
     st.caption("Analiza jest zapisana przez API. Historia raportów zawiera wygenerowane raporty.")
 
 
 def filter_events(result):
     prefix = result.analysis_id
+    defaults = event_filter_defaults(prefix)
+    saved_key = f"saved_event_filters_{prefix}"
+    for key, default in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = st.session_state.get(saved_key, {}).get(key, default)
     addresses = {event.event_id: addresses_for_event(event) for event in result.events}
     with st.expander("Filtry zdarzeń"):
         level_col, component_col, search_col = st.columns([1, 2, 2])
@@ -139,6 +172,9 @@ def filter_events(result):
         start = start_col.date_input("Data źródłowa od", value=None, key=f"event_from_{prefix}")
         end = end_col.date_input("Data źródłowa do", value=None, key=f"event_to_{prefix}")
         st.caption("Filtr dat dotyczy lokalnej daty źródłowej, jeżeli jest dostępna.")
+        st.button("Wyczyść filtry zdarzeń", key=f"clear_event_filters_{prefix}",
+                  on_click=lambda: st.session_state.update({**defaults, saved_key: defaults.copy()}))
+    st.session_state[saved_key] = {key: st.session_state[key] for key in defaults}
     if start and end and start > end:
         st.warning("Data początkowa nie może być późniejsza od końcowej.")
         return []
@@ -162,6 +198,12 @@ def filter_events(result):
             continue
         filtered.append(event)
     return filtered
+
+
+def event_filter_defaults(prefix):
+    return {f"level_{prefix}": "Wszystkie", f"component_{prefix}": "Wszystkie", f"search_{prefix}": "",
+            f"source_ip_{prefix}": "all", f"destination_ip_{prefix}": "all", f"any_ip_{prefix}": "all",
+            f"event_from_{prefix}": None, f"event_to_{prefix}": None}
 
 
 def address_filter(column, label, addresses, role, key):
@@ -221,47 +263,6 @@ def render_event_details(event):
         st.text(event.event_id)
 
 
-def render_group_reporting(result: AnalysisResponse) -> None:
-    with st.container(border=True):
-        st.subheader("Raport z wybranych grup zdarzeń")
-        st.caption(
-            "Ręczny wybór grupy nie oznacza wykrycia anomalii. "
-            "Generowanie wymaga uruchomionej Ollamy i może potrwać do dwóch minut."
-        )
-        choices = {group.group_id: group for group in result.groups}
-        selection_key = f"report_groups_{result.analysis_id}"
-        saved_key = f"saved_report_groups_{result.analysis_id}"
-        if selection_key not in st.session_state:
-            st.session_state[selection_key] = st.session_state.get(saved_key, list(choices)[:1])
-        selected = st.multiselect(
-            "Grupy do opisania", options=list(choices), key=selection_key,
-            format_func=lambda group_id: f"{group_id} — zdarzenia: {len(choices[group_id].event_ids)}",
-            placeholder="Wybierz jedną lub kilka grup",
-        )
-        st.session_state[saved_key] = selected.copy()
-        st.button("Wyczyść wybór grup", key="clear_report_groups", disabled=not selected,
-                  on_click=lambda: st.session_state.update({selection_key: [], saved_key: []}))
-        event_ids = {event_id for group_id in selected for event_id in choices[group_id].event_ids}
-        st.caption(f"Wybrano grupy: {len(selected)} · Unikalne zdarzenia: {len(event_ids)}")
-        st.caption("Ten sam wpis należący do kilku grup trafi do raportu tylko raz. Wspólny wybór grup nie potwierdza jednego incydentu.")
-        key = f"{result.analysis_id}:groups:" + hashlib.sha256(json.dumps(sorted(selected)).encode()).hexdigest()
-        saved_reports = st.session_state.setdefault("analysis_reports", {})
-        if st.button("Generuj wspólny raport", key="generate_group_report", disabled=not selected or key in saved_reports):
-            try:
-                with working_message("Trwa generowanie i zapisywanie wspólnego raportu…"):
-                    with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
-                        report = api.generate_report(result.analysis_id, group_ids=selected)
-                saved_reports[key] = str(report.report_id)
-            except ReportsApiError as error:
-                st.error(str(error))
-        if key in saved_reports:
-            st.success("Raport został zapisany. Jest również dostępny w historii.")
-            st.button(
-                "Otwórz raport", key="open_analysis_report", type="primary",
-                on_click=navigate, args=("report", saved_reports[key], "analysis"),
-            )
-
-
 def load_imported_analysis() -> None:
     analysis_id = st.query_params.get("analysis_id")
     if not analysis_id or st.session_state.get("loaded_import_id") == analysis_id:
@@ -300,13 +301,17 @@ def render_analysis() -> None:
     st.title("Analiza logów")
     st.caption("Priorytety ML są orientacyjne i nie określają skutków incydentu. Score modeli nie musi być skalibrowany; Isolation Forest i LinearSVC nie zwracają prawdopodobieństwa.")
     load_imported_analysis()
+    if st.query_params.get("analysis_id"):
+        st.button("Przeprowadź nową analizę", key="new_analysis", on_click=start_new_analysis)
+        render_saved_analysis()
+        return
     mode = st.radio(
         "Źródło logów", ["Wklej tekst", "Prześlij plik"],
         horizontal=True, key="analysis_input_mode",
     )
     if mode == "Prześlij plik":
         upload_url = os.getenv("API_PUBLIC_URL", "http://localhost:8000").rstrip("/") + "/import"
-        st.caption("Wybierz format lub model, prześlij plik i zobacz wynik poniżej — bez opuszczania tej strony.")
+        st.caption("Wybierz format lub model i prześlij plik. Po analizie kliknij przycisk przejścia do wyników i raportowania.")
         components.iframe(upload_url, height=1000, scrolling=True)
         return
     api_url = os.getenv("API_URL", "http://127.0.0.1:8000")
@@ -322,41 +327,37 @@ def render_analysis() -> None:
         render_saved_analysis()
         return
     model_by_id = {item["model_id"]: item for item in available_models}
-    for key, default in (("analysis_text", ""), ("analysis_model_id", "auto")):
-        if key not in st.session_state:
-            st.session_state[key] = st.session_state.get("saved_" + key, default)
-    st.session_state.pop("analysis_format", None)
-    if st.session_state.get("analysis_model_id") not in {"auto", *model_by_id}:
-        st.session_state["analysis_model_id"] = "auto"
+    model_id, selected_model, source_id, input_format = render_model_picker(available_models)
+    if "analysis_text" not in st.session_state:
+        st.session_state["analysis_text"] = st.session_state.get("saved_analysis_text", "")
+    is_trace = bool(selected_model and selected_model["input_type"] == "trace_features")
     with st.form("analysis_form"):
-        model_id = st.selectbox(
-            "Format logów / model", ["auto", *model_by_id], key="analysis_model_id",
-            format_func=lambda value: "Automatyczny dobór formatu i modelu" if value == "auto" else model_by_id[value]["title"],
-        )
-        selected_model = model_by_id.get(model_id)
-        if selected_model:
-            st.caption(f"Zbiór: {selected_model['dataset']} · Wejście: {selected_model['input_type']} · {selected_model['note']}")
         trace_upload = None
-        if model_id == "auto" or (selected_model and selected_model["input_type"] == "trace_features"):
-            trace_upload = st.file_uploader("Opcjonalny CSV TraceBench", type=["csv"], key="analysis_trace_csv")
+        if model_id == "auto" or is_trace:
+            trace_upload = st.file_uploader("CSV TraceBench" if is_trace else "Opcjonalny CSV TraceBench — zamiast tekstu",
+                                           type=["csv"], key="analysis_trace_csv")
         with st.expander("Informacje o źródle"):
             zone = st.text_input("Strefa czasowa źródła — opcjonalnie", placeholder="Europe/Warsaw lub UTC", key="source_timezone").strip()
             year_text = st.text_input("Rok źródła — tylko dla wpisów SSH bez roku", placeholder="np. 2026", max_chars=4, key="source_year").strip()
             scope = st.selectbox("Kompletność danych", ["unknown", "sample", "complete"],
                                  format_func=lambda value: {"unknown": "Nie ustalono", "sample": "Próbka danych", "complete": "Deklaruję pełny zapis"}[value], key="source_scope")
             st.caption("Nie wpisuj strefy laptopa, jeśli nie znasz strefy zapisanej w źródle. Strefa jawna w logu ma pierwszeństwo.")
-        text = st.text_area(
-            "Logi — jeden wpis w wierszu", height=220, key="analysis_text",
-            max_chars=MAX_INPUT_BYTES,
-            placeholder="Wklej logi zgodne z wybranym formatem; TraceBench przyjmuje CSV cech.",
-        )
-        st.caption("Wklejanie: do 2 MB tekstu. Większe dane prześlij jako plik (do 2 GB).")
-        st.caption(f"Puste wiersze są pomijane. Maksymalnie {MAX_LOG_LINES} wpisów w jednej paczce.")
+        text = ""
+        if not is_trace:
+            text = st.text_area(
+                "Logi — jeden wpis w wierszu", height=220, key="analysis_text",
+                max_chars=MAX_INPUT_BYTES, placeholder="Wklej logi zgodne z wybranym źródłem i formatem wejścia.",
+            )
+            st.caption("Wklejanie: do 2 MB tekstu. Większe dane prześlij jako plik (do 2 GB).")
+            st.caption(f"Puste wiersze są pomijane. Maksymalnie {MAX_LOG_LINES} wpisów w jednej paczce.")
+        else:
+            st.caption("TraceBench wymaga CSV z kolumną TaskID i licznikami zdarzeń; do 10 MB i 100 wierszy danych.")
         submitted = st.form_submit_button("Przygotuj analizę regułami i modelem", key="submit_analysis", type="primary")
 
-    st.session_state["saved_analysis_text"] = text
+    if not is_trace:
+        st.session_state["saved_analysis_text"] = text
     pending_fingerprint = hashlib.sha256(json.dumps(
-        [text, model_id, zone, year_text, scope,
+        [text, source_id, input_format, model_id, zone, year_text, scope,
          hashlib.sha256(trace_upload.getvalue()).hexdigest() if trace_upload else None], ensure_ascii=False,
     ).encode()).hexdigest()
     pending_analysis = st.session_state.get("pending_analysis")
@@ -381,12 +382,15 @@ def render_analysis() -> None:
                 raise ValueError("Pojedynczy wpis może mieć maksymalnie 10 000 znaków.")
             selected_model = model_by_id.get(model_id)
             has_trace_csv = trace_upload is not None and trace_upload.size > 0
+            if has_trace_csv and text.strip():
+                raise ValueError("Wybierz jedno wejście: wklejone logi albo CSV TraceBench. Usuń drugie źródło danych.")
             if ((selected_model and selected_model["input_type"] == "trace_features")
                     or (model_id == "auto" and has_trace_csv)):
                 if trace_upload is None:
                     raise ValueError("Wybrany model TraceBench wymaga pliku CSV z cechami.")
                 feature_names, feature_rows, item_ids = _trace_rows(trace_upload)
-                model = model_by_id.get("hdfs_v3_tracebench_linearsvc")
+                trace_models = [model for model in available_models if model["input_type"] == "trace_features"]
+                model = preferred_model(trace_models) if trace_models else None
                 if model_id != "auto":
                     model = model_by_id[model_id]
                 if model is None:
@@ -394,7 +398,7 @@ def render_analysis() -> None:
                 model_id = model["model_id"]
                 model_title = model["title"]
                 model_request = ModelPredictionRequest(model_id=model_id, feature_names=feature_names,
-                                                      feature_rows=feature_rows, item_ids=item_ids)
+                                                      feature_rows=feature_rows, item_ids=item_ids, data_scope=scope)
                 reason = "CSV ma nagłówek TraceBench; reguły tekstowe nie mają zastosowania do tabeli cech."
                 request_kind = "prediction"
             else:
@@ -429,16 +433,20 @@ def render_analysis() -> None:
                     )
                     model_request = request
                     request_kind = "analysis"
-                    reason += " Aktywne reguły zostaną wykonane pierwsze; model dostanie wyłącznie wpisy bez dopasowania do reguł."
+                    reason += (" Reguły zostaną sprawdzone, a model otrzyma wszystkie wpisy, aby zachować sekwencje HDFS."
+                               if parser_format == "hdfs" else
+                               " Aktywne reguły zostaną wykonane pierwsze; model dostanie wyłącznie wpisy bez dopasowania do reguł.")
                 else:
                     if not logs:
                         raise ValueError("Wklej co najmniej jeden wpis logu.")
-                    model_request = ModelPredictionRequest(model_id=model_id, logs=logs)
+                    model_request = ModelPredictionRequest(model_id=model_id, logs=logs, data_scope=scope)
                     request_kind = "prediction"
                     reason += " Dla tego źródła nie ma aktywnych reguł parsera; wszystkie wpisy trafią do modelu."
             st.session_state["pending_analysis"] = {
                 "kind": request_kind, "request": model_request.model_dump(mode="json"),
                 "title": model_title, "reason": reason,
+                "source": choice_metadata(model)["source_title"],
+                "input_format": choice_metadata(model)["input_format_title"],
                 "fingerprint": pending_fingerprint,
             }
         except (ValueError, ValidationError, ReportsApiError) as error:
@@ -447,12 +455,19 @@ def render_analysis() -> None:
     pending_analysis = st.session_state.get("pending_analysis")
     if pending_analysis:
         st.info(f"Przed uruchomieniem: **{pending_analysis['title']}**. {pending_analysis['reason']}")
+        st.caption(f"Źródło danych: {pending_analysis['source']} · Format wejścia: {pending_analysis['input_format']}")
+        suggested = model_by_id[pending_analysis["request"]["model_id"]]
+        metadata = choice_metadata(suggested)
+        st.caption(metadata["source_description"] + " " + metadata["input_description"])
+        if source_id == "auto":
+            st.button("Zmień wybór źródła lub modelu", key="edit_detected_model", on_click=edit_detected_model,
+                      args=(suggested,))
         if st.button("Potwierdź i uruchom analizę", key="confirm_analysis", type="primary"):
             try:
                 with api_client.ReportsApi(api_url) as api:
                     if pending_analysis["kind"] == "analysis":
                         request = AnalyzeRequest.model_validate(pending_analysis["request"])
-                        with working_message("Najpierw sprawdzam reguły, a potem model ocenia nieobjęte nimi wpisy…"):
+                        with working_message("Trwa sprawdzanie reguł i analiza wybranym modelem…"):
                             result = api.analyze(request)
                     else:
                         request = ModelPredictionRequest.model_validate(pending_analysis["request"])
@@ -461,6 +476,9 @@ def render_analysis() -> None:
                     st.session_state["analysis_result"] = result.model_dump(mode="json")
                     st.session_state["analysis_result_fingerprint"] = pending_fingerprint
                 st.session_state.pop("pending_analysis", None)
+                st.session_state["loaded_import_id"] = result.analysis_id
+                navigate("analysis", analysis_id=result.analysis_id)
+                st.rerun()
             except (ValueError, ValidationError, ReportsApiError) as error:
                 st.error(str(error))
 
@@ -473,3 +491,18 @@ def render_analysis() -> None:
             st.info("Poprzedni wynik ma inny format danych. Prześlij logi ponownie.")
         else:
             render_analysis_result(result)
+
+
+def start_new_analysis():
+    for key in ("analysis_result", "analysis_result_fingerprint", "loaded_import_id", "pending_analysis"):
+        st.session_state.pop(key, None)
+    navigate("analysis")
+
+
+def edit_detected_model(model):
+    metadata = choice_metadata(model)
+    for key, value in (("analysis_source_id", metadata["source_id"]),
+                       ("analysis_input_format", metadata["input_format"]), ("analysis_model_id", model["model_id"])):
+        st.session_state[key] = value
+        st.session_state["saved_" + key] = value
+    st.session_state.pop("pending_analysis", None)

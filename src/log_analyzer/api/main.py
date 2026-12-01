@@ -3,7 +3,6 @@
 import json
 import sqlite3
 from datetime import datetime, timezone
-from pathlib import Path
 from uuid import UUID
 from typing import Literal
 
@@ -30,6 +29,7 @@ from log_analyzer.reporting import service as reporting_service
 from log_analyzer.reporting.ollama_klient import ContradictoryModelOutputError, EmptyModelOutputError
 from log_analyzer.storage import sqlite_repo
 from log_analyzer.api.file_import import build_file_import_router
+from log_analyzer.api.pages import dashboard_page
 
 app = FastAPI(title="Analiza logow - API JB", version="0.1.0")
 
@@ -124,7 +124,7 @@ app.include_router(build_file_import_router(analyze_logs))
 @app.get("/results/{analysis_id}", response_class=HTMLResponse, include_in_schema=False)
 def results_page(analysis_id: UUID):
     """Wspólna strona wyników; dane pobiera z /api/v1/analyses/{id}."""
-    return HTMLResponse(Path(__file__).with_name("results.html").read_text(encoding="utf-8"))
+    return HTMLResponse(dashboard_page("results.html"))
 
 
 @app.get("/api/v1/analyses/{analysis_id}", response_model=AnalysisResponse)
@@ -146,11 +146,12 @@ def list_findings(
     priority: Literal["unassessed", "low", "medium", "high", "critical"] | None = None,
     rule_id: str | None = Query(default=None, max_length=40),
     query: str | None = Query(default=None, max_length=150),
+    source: Literal["rules", "ml"] | None = None,
 ):
     try:
         return FindingHistory.model_validate(sqlite_repo.pobierz_wykrycia(
             limit=limit, offset=offset, analysis_id=str(analysis_id) if analysis_id else None,
-            priority=priority, rule_id=rule_id, query=query,
+            priority=priority, rule_id=rule_id, query=query, source=source,
         ))
     except (sqlite3.Error, ValueError) as error:
         raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error
@@ -176,6 +177,10 @@ def generate_report(analysis_id: UUID, request: GenerateReportRequest):
     try:
         if request.finding_id:
             return reporting_service.generate_finding_report(analysis, str(request.finding_id))
+        if request.finding_ids is not None:
+            return reporting_service.generate_selection_report(analysis, "findings", [str(item) for item in request.finding_ids])
+        if request.event_ids is not None:
+            return reporting_service.generate_selection_report(analysis, "events", request.event_ids)
         if request.group_ids is not None:
             return reporting_service.generate_groups_report(analysis, request.group_ids)
         return reporting_service.generate_group_report(analysis, request.group_id)
@@ -203,6 +208,8 @@ def list_reports(
     host: str | None = Query(default=None, min_length=1, max_length=255),
     unknown_host: bool = False,
     report_id_query: str | None = Query(default=None, max_length=64),
+    query: str | None = Query(default=None, max_length=512),
+    report_kind: Literal["groups", "findings", "events", "legacy"] | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
 ):
@@ -216,6 +223,7 @@ def list_reports(
         return ReportHistory.model_validate(sqlite_repo.pobierz_historie_raportow(
             limit=limit, offset=offset, host=host, unknown_host=unknown_host,
             report_id_query=report_id_query.strip() if report_id_query else None,
+            query=query.strip() if query else None, report_kind=report_kind,
             created_from=created_from.astimezone(timezone.utc).isoformat() if created_from else None,
             created_before=created_before.astimezone(timezone.utc).isoformat() if created_before else None,
         ))

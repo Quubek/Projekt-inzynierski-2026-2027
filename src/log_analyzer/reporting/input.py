@@ -25,7 +25,7 @@ def prepare_report_input(events: list[dict], context: dict | None = None) -> Pre
     minimal = [{
         "event_id": event["event_id"], "raw": event["raw"], "host": event.get("host"),
         "timestamp_utc": event.get("timestamp"),
-        "czas_zrodlowy": event.get("timestamp_local") or event.get("timestamp_raw"),
+        "czas_zrodlowy": event.get("timestamp_local") or event.get("timestamp_raw") or event.get("timestamp"),
     } for event in events]
     payload = {"mode": "full", "total_events": len(events), "omitted_events": 0,
                "metadata_note": "Puste pola czasu lub hosta oznaczają brak wyodrębnienia, nie dowód braku w surowym logu.",

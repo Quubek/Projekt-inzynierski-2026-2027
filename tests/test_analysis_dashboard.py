@@ -118,7 +118,7 @@ def test_analysis_form_sends_logs_and_shows_parsing_only(monkeypatch):
     assert not page.exception
     assert client.analyze.call_args.args[0].logs == sample()["logs"]
     assert client.analyze.call_args.args[0].model_id == "ssh_outlier"
-    assert len(page.dataframe) == 2
+    assert len(page.dataframe) == 3
     assert any("nie rozstrzyga" in item.value for item in page.info)
     link = page.get("link_button")[0].proto
     assert link.url == f"http://localhost:8000/results/{client.analyze.return_value.analysis_id}"
@@ -126,7 +126,7 @@ def test_analysis_form_sends_logs_and_shows_parsing_only(monkeypatch):
     client.report.assert_not_called()
     page.button(key="back_to_home").click().run()
     page.button(key="tile_analysis").click().run()
-    assert not page.exception and len(page.dataframe) == 2
+    assert not page.exception and len(page.dataframe) == 3
     assert client.analyze.call_count == 1
 
 
@@ -148,6 +148,7 @@ def test_failed_new_request_clears_old_result(monkeypatch):
     page.button(key="confirm_analysis").click().run()
     assert page.dataframe
     client.analyze.side_effect = ReportsApiError("Nie można połączyć się z API.")
+    page.button(key="new_analysis").click().run()
     page.button(key="submit_analysis").click().run()
     page.button(key="confirm_analysis").click().run()
     assert not page.exception
@@ -177,10 +178,11 @@ def test_saved_file_analysis_opens_from_link_once_and_new_input_replaces_it(monk
     client.analysis.assert_called_once_with(result.analysis_id)
     page.run()
     client.analysis.assert_called_once()
+    page.button(key="new_analysis").click().run()
     page.text_area(key="analysis_text").set_value("\n".join(sample()["logs"]))
     page.button(key="submit_analysis").click().run()
     page.button(key="confirm_analysis").click().run()
-    assert not page.exception and "analysis_id" not in page.query_params
+    assert not page.exception and page.query_params["analysis_id"] == result.analysis_id
     client.analyze.assert_called_once()
 
 

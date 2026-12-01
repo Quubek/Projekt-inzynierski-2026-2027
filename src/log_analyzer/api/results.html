@@ -12,6 +12,9 @@ header {display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align
 .actions {display:flex;flex-wrap:wrap;gap:8px}
 button,a.button,select,input {font:inherit;color:inherit;background:#1e293b;border:1px solid #64748b;border-radius:8px;padding:8px 12px;min-width:0;text-decoration:none}
 button,a.button {cursor:pointer;background:#38bdf8;color:#0f172a;font-weight:650} button.secondary,a.button.secondary {background:#1e293b;color:#f1f5f9}
+button:disabled {opacity:.45;cursor:default}
+.pagination-controls {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.pagination-controls input {width:5rem} label {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:20px}
 .metric {padding:12px 14px;border:1px solid #475569;border-radius:12px;background:#111c31}
 .metric b {display:block;font-size:1.5rem} .metric span {color:#94a3b8;font-size:.85rem}
@@ -28,7 +31,7 @@ th {position:sticky;top:0;background:#1e293b;z-index:1} td.log {white-space:pre-
 details {margin-top:12px} summary {cursor:pointer;color:#38bdf8}
 pre {max-height:480px;overflow:auto;padding:12px;border:1px solid #475569;border-radius:8px;background:#111c31;font-size:.8rem}
 [hidden] {display:none!important}
-@media print {:root {color-scheme:light;background:#fff;color:#000} .actions,.filters {display:none} .table,pre {max-height:none}}
+@media print {:root {color-scheme:light;background:#fff;color:#000} .actions,.filters,.pagination-controls {display:none} .table,pre {max-height:none}}
 </style>
 <header>
   <div>
@@ -36,37 +39,52 @@ pre {max-height:480px;overflow:auto;padding:12px;border:1px solid #475569;border
     <p>ID analizy: <code id="analysis-id">—</code></p>
   </div>
   <div class="actions" id="actions" hidden>
-    <button id="download-json" type="button">Pobierz JSON</button>
-    <button id="download-csv" type="button" class="secondary">Pobierz zdarzenia (CSV)</button>
-    <button id="print" type="button" class="secondary">Drukuj</button>
+    <a id="dashboard-link" class="button" target="_blank" rel="noopener" title="Otwiera dashboard w nowej karcie" href="#">Wybierz dane i przygotuj raport</a>
+    <button id="download-json" type="button">Pobierz JSON — pełna analiza</button>
+    <button id="download-csv" type="button" class="secondary">Pobierz CSV — pełna analiza (zdarzenia)</button>
+    <button id="print" type="button" class="secondary" title="Drukuje aktualnie widoczne strony tabel.">Drukuj widok</button>
   </div>
 </header>
 <p id="status" role="status" aria-live="polite">Wczytywanie wyników…</p>
 <main id="content" hidden>
+  <p>W całej analizie:</p>
   <div class="metrics" id="metrics"></div>
   <div id="completion" class="notice"></div>
   <div id="warnings"></div>
 
-  <h2>Wykrycia <small id="findings-count"></small></h2>
+  <h2>Wskazania reguł i modeli <small id="findings-count"></small></h2>
+  <div class="filters">
+    <label>Źródło wskazania<select id="finding-source"><option value="all">Wszystkie</option><option value="rules">Reguły</option><option value="ml">Model ML</option></select></label>
+    <button id="reset-findings" class="secondary" type="button">Wyczyść filtr wskazań</button>
+  </div>
+  <p><small>Filtr dotyczy wskazań. Tabele zdarzeń i grup zachowują własny zakres. Reguły + model należą do obu filtrów.</small></p>
+  <div id="findings-pagination"></div>
   <div class="table" id="findings"></div>
 
   <h2>Grupy <small id="groups-count"></small></h2>
+  <div id="groups-pagination"></div>
   <div class="table" id="groups"></div>
 
   <h2>Wpisy źródłowe <small id="events-count"></small></h2>
   <div class="filters">
     <input id="search" type="search" placeholder="Szukaj w logach, komponentach, adresach…" aria-label="Szukaj we wpisach">
     <select id="level" aria-label="Poziom logu"><option value="">Wszystkie poziomy</option></select>
+    <button id="reset-events" class="secondary" type="button">Wyczyść filtry zdarzeń</button>
   </div>
+  <div id="events-pagination"></div>
   <div class="table" id="events"></div>
 
   <details><summary>Diagnostyka techniczna</summary><div id="diagnostics"></div></details>
   <details><summary>Pełna odpowiedź API (JSON)</summary><pre id="raw-json"></pre></details>
 </main>
 <script>
-const MAX_ROWS = 500;
+const pagination = Object.fromEntries(['findings', 'groups', 'events'].map(key => [key, {page: 1, size: 50}]));
 const byId = id => document.getElementById(id);
 const analysisId = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+const dashboardUrl = new URL(__DASHBOARD_URL_JSON__);
+dashboardUrl.searchParams.set('view', 'analysis');
+dashboardUrl.searchParams.set('analysis_id', analysisId);
+byId('dashboard-link').href = dashboardUrl.href;
 let result = null;
 let rawText = '';
 byId('analysis-id').textContent = analysisId;
@@ -115,6 +133,52 @@ function renderTable(targetId, columns, rows, empty) {
   });
   target.append(table);
 }
+function renderPagedTable(key, columns, rows) {
+  const state = pagination[key];
+  const pages = Math.max(1, Math.ceil(rows.length / state.size));
+  state.page = Math.max(1, Math.min(state.page, pages));
+  const start = (state.page - 1) * state.size;
+  const controls = document.createElement('div');
+  controls.className = 'pagination-controls';
+  const sizeLabel = document.createElement('label');
+  sizeLabel.textContent = 'Liczba wierszy';
+  const size = document.createElement('select');
+  size.id = `${key}-size`;
+  [25, 50, 100].forEach(value => size.add(new Option(String(value), String(value))));
+  size.value = String(state.size);
+  size.onchange = () => { state.size = Number(size.value); state.page = 1; refreshTable(key); };
+  sizeLabel.append(size);
+  const previous = document.createElement('button');
+  previous.id = `${key}-previous`; previous.type = 'button'; previous.className = 'secondary';
+  previous.textContent = 'Poprzednia'; previous.disabled = state.page === 1;
+  previous.onclick = () => { state.page--; refreshTable(key); };
+  const pageLabel = document.createElement('label');
+  pageLabel.textContent = 'Strona';
+  const page = document.createElement('input');
+  page.id = `${key}-page`; page.type = 'number'; page.min = '1'; page.max = String(pages); page.step = '1';
+  page.value = String(state.page); page.disabled = !rows.length;
+  page.onchange = () => {
+    const value = Number(page.value);
+    state.page = Number.isInteger(value) ? Math.max(1, Math.min(value, pages)) : 1;
+    refreshTable(key);
+  };
+  pageLabel.append(page, document.createTextNode(` z ${pages}`));
+  const next = document.createElement('button');
+  next.id = `${key}-next`; next.type = 'button'; next.className = 'secondary';
+  next.textContent = 'Następna'; next.disabled = state.page === pages;
+  next.onclick = () => { state.page++; refreshTable(key); };
+  controls.append(sizeLabel, previous, pageLabel, next);
+  const count = document.createElement('p');
+  count.id = `${key}-range`;
+  count.textContent = `Pasuje do filtrów: ${rows.length}. Wyświetlono ${rows.length ? start + 1 : 0}–${Math.min(start + state.size, rows.length)} z ${rows.length} wyników. Strona ${state.page} z ${pages}.`;
+  byId(`${key}-pagination`).replaceChildren(controls, count);
+  renderTable(key, columns, rows.slice(start, start + state.size), 'Brak wyników dla wybranych filtrów.');
+}
+function refreshTable(key) {
+  if (key === 'events') renderEvents();
+  else if (key === 'groups') renderGroups();
+  else renderFindings();
+}
 function setStatus(message, error = false) {
   const element = byId('status');
   element.textContent = message;
@@ -151,8 +215,8 @@ function renderEvents() {
     (!level || (event.log_level || 'Nie podano') === level)
     && (!query || [event.raw, event.component, event.host, addresses(event), (event.block_ids || []).join(' ')]
       .some(value => value && String(value).toLowerCase().includes(query))));
-  byId('events-count').textContent = `(${matching.length} z ${result.events.length}${matching.length > MAX_ROWS ? `, pokazano ${MAX_ROWS} — zawęź filtry lub pobierz CSV` : ''})`;
-  renderTable('events', [
+  byId('events-count').textContent = `(${matching.length} z ${result.events.length})`;
+  renderPagedTable('events', [
     {label: 'Nr', get: event => event.source_line},
     {label: 'Czas', get: event => event.timestamp_local || event.timestamp || event.timestamp_raw},
     {label: 'Poziom', get: event => event.log_level},
@@ -161,7 +225,7 @@ function renderEvents() {
     {label: 'Operacja', get: event => event.event_type},
     {label: 'Adresy', get: addresses},
     {label: 'Log', get: event => event.raw, className: 'log'},
-  ], matching.slice(0, MAX_ROWS), 'Brak wpisów spełniających filtry.');
+  ], matching);
 }
 function mlText(group) {
   if (!group.ml_prediction) return 'Nie oceniono';
@@ -169,6 +233,41 @@ function mlText(group) {
     (group.ml_evaluation_mode === 'experimental' ? ' (eksperymentalnie)' : '');
   const value = group.ml_score_type === 'outlier_score' ? group.ml_outlier_score : group.ml_score;
   return `${label} · ${scoreText(group.ml_score_type, value)}`;
+}
+function renderFindings() {
+  const source = byId('finding-source').value;
+  const matching = result.findings.filter(item => source === 'all' || item.source === source || item.source === 'both');
+  byId('findings-count').textContent = `(${matching.length} z ${result.findings.length})`;
+  renderPagedTable('findings', [
+    {label: 'Nr loga', get: item => {
+      const lines = (item.source_lines || []).slice(0, 30).join(', ');
+      return lines + ((item.source_lines || []).length > 30 ? ` … (+${item.source_lines.length - 30})` : '');
+    }},
+    {label: 'Wskazanie', get: item => item.title},
+    {label: 'Źródło', get: item => sources[item.source] || item.source},
+    {label: 'Priorytet', get: item => badge(item.priority)},
+    {label: 'Reguły', get: item => (item.rule_ids || []).join(', ')},
+    {label: 'Ocena ML', get: item => ['ml', 'both'].includes(item.source)
+      ? scoreText(item.details?.score_type, item.details?.score_type === 'outlier_score' ? item.details?.score : item.score)
+      : 'Nie dotyczy'},
+    {label: 'Uzasadnienie', get: item => item.reason},
+  ], matching);
+}
+function renderGroups() {
+  byId('groups-count').textContent = `(${result.groups.length})`;
+  renderPagedTable('groups', [
+    {label: 'Grupa', get: group => group.group_id},
+    {label: 'Zdarzenia', get: group => group.event_ids.length},
+    {label: 'Ocena ML', get: group => {
+      if (group.ml_prediction !== 'anomaly') return mlText(group);
+      const span = badge('anomaly');
+      span.textContent = mlText(group);
+      return span;
+    }},
+    {label: 'Priorytet ML (wstępny)', get: group => group.ml_priority ? badge(group.ml_priority) : '—'},
+    {label: 'Typ score', get: group => group.ml_score_type},
+    {label: 'Model', get: group => group.model_version},
+  ], result.groups);
 }
 function render() {
   const levels = result.events.reduce((counts, event) => {
@@ -210,36 +309,8 @@ function render() {
     byId('warnings').prepend(box);
   }
 
-  byId('findings-count').textContent = `(${result.findings.length})`;
-  renderTable('findings', [
-    {label: 'Nr loga', get: item => {
-      const lines = (item.source_lines || []).slice(0, 30).join(', ');
-      return lines + ((item.source_lines || []).length > 30 ? ` … (+${item.source_lines.length - 30})` : '');
-    }},
-    {label: 'Wskazanie', get: item => item.title},
-    {label: 'Źródło', get: item => sources[item.source] || item.source},
-    {label: 'Priorytet', get: item => badge(item.priority)},
-    {label: 'Reguły', get: item => (item.rule_ids || []).join(', ')},
-    {label: 'Ocena ML', get: item => item.source === 'ml'
-      ? scoreText(item.details?.score_type, item.details?.score_type === 'outlier_score' ? item.details?.score : item.score)
-      : 'Nie dotyczy'},
-    {label: 'Uzasadnienie', get: item => item.reason},
-  ], result.findings, 'Nie znaleziono wykryć.');
-
-  byId('groups-count').textContent = `(${result.groups.length})`;
-  renderTable('groups', [
-    {label: 'Grupa', get: group => group.group_id},
-    {label: 'Zdarzenia', get: group => group.event_ids.length},
-    {label: 'Ocena ML', get: group => {
-      if (group.ml_prediction !== 'anomaly') return mlText(group);
-      const span = badge('anomaly');
-      span.textContent = mlText(group);
-      return span;
-    }},
-    {label: 'Priorytet ML (wstępny)', get: group => group.ml_priority ? badge(group.ml_priority) : '—'},
-    {label: 'Typ score', get: group => group.ml_score_type},
-    {label: 'Model', get: group => group.model_version},
-  ], result.groups.slice(0, MAX_ROWS), 'Dla tych wpisów nie utworzono grup.');
+  renderFindings();
+  renderGroups();
 
   const levelSelect = byId('level');
   Object.keys(levels).sort().forEach(level => levelSelect.add(new Option(`${level} (${levels[level]})`, level)));
@@ -256,8 +327,15 @@ function render() {
 byId('download-json').onclick = () => download(`analiza-${analysisId}.json`, rawText, 'application/json');
 byId('download-csv').onclick = () => download(`zdarzenia-${analysisId}.csv`, eventsCsv(), 'text/csv;charset=utf-8');
 byId('print').onclick = () => window.print();
-byId('search').oninput = () => renderEvents();
-byId('level').onchange = () => renderEvents();
+byId('search').oninput = () => { pagination.events.page = 1; renderEvents(); };
+byId('level').onchange = () => { pagination.events.page = 1; renderEvents(); };
+byId('finding-source').onchange = () => { pagination.findings.page = 1; renderFindings(); };
+byId('reset-events').onclick = () => {
+  byId('search').value = ''; byId('level').value = ''; pagination.events.page = 1; renderEvents();
+};
+byId('reset-findings').onclick = () => {
+  byId('finding-source').value = 'all'; pagination.findings.page = 1; renderFindings();
+};
 
 fetch(`/api/v1/analyses/${encodeURIComponent(analysisId)}`).then(async response => {
   const text = await response.text();

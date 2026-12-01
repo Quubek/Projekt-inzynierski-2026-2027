@@ -2,6 +2,7 @@
 
 from log_analyzer.contracts import AnalysisResponse, Finding, RaportZdarzen
 from log_analyzer.reporting.ollama_klient import generuj_raport
+from log_analyzer.reporting.selection import selected_events
 from log_analyzer.storage import sqlite_repo
 
 
@@ -29,7 +30,16 @@ def generate_finding_report(analysis: AnalysisResponse, finding_id: str) -> Rapo
     return _generate(analysis, finding.event_ids, finding=finding)
 
 
-def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = None):
+def generate_selection_report(analysis: AnalysisResponse, kind: str, selected: list[str]) -> RaportZdarzen:
+    events = selected_events(analysis, kind, selected)
+    selected_ids = set(selected)
+    findings = [item for item in analysis.findings if item.finding_id in selected_ids] if kind == "findings" else []
+    return _generate(analysis, [event.event_id for event in events], findings=findings,
+                     manual_events=kind == "events")
+
+
+def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = None,
+              findings=None, manual_events=False):
     events = {event.event_id: event for event in analysis.events}
     if not event_ids or any(event_id not in events for event_id in event_ids):
         raise ValueError("Brak poprawnego zestawu zdarzeń źródłowych.")
@@ -44,11 +54,28 @@ def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = 
         context["finding"] = finding.model_dump(mode="json", exclude={"event_ids", "source_lines", "finding_id", "analysis_id"})
         context["finding"]["source_lines_preview"] = finding.source_lines[:10]
         context["finding"]["omitted_source_lines"] = max(0, len(finding.source_lines) - 10)
+    if findings:
+        context["findings"] = [{"title": item.title[:160], "reason": item.reason[:300],
+                                "source": item.source, "priority": item.priority} for item in findings[:5]]
+        context["finding_count"] = len(findings)
+        context["omitted_findings"] = max(0, len(findings) - 5)
+    if manual_events:
+        context["manual_selection"] = {"event_count": len(event_ids), "related_incident_confirmed": False}
     report = generuj_raport([events[event_id].model_dump(mode="json") for event_id in event_ids], context=context)
     report.analysis_id = analysis.analysis_id
     report.group_ids = group_ids or []
     report.group_id = group_ids[0] if group_ids and len(group_ids) == 1 else None
     report.finding = finding
+    report.findings = findings or []
+    report.report_kind = "findings" if finding or findings else "groups" if group_ids else "events"
+    selected_ids = set(event_ids)
+    report.source_group_ids = [group.group_id for group in analysis.groups if selected_ids.intersection(group.event_ids)]
+    if len(report.findings) == 1:
+        report.finding = report.findings[0]
+    if findings:
+        # Pełne uzasadnienia pochodzą z analizy; LLM widzi tylko ograniczony podgląd.
+        report.tresc.powod_wskazania = (findings[0].reason if len(findings) == 1 else
+                                       "\n\n".join(f"{item.title}: {item.reason}" for item in findings))
     sqlite_repo.inicjalizuj_baze()
     sqlite_repo.zapisz_raport(report.model_dump_json())
     return report

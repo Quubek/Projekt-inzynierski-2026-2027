@@ -20,127 +20,225 @@ section.result {margin-top:20px;padding:16px;border:1px solid #475569;border-rad
 <p>Plik UTF-8 .log, .txt albo CSV TraceBench. Logi: do 2 GB (2048 MiB) i __MAX_LINES__ niepustych wpisów.
 Pojedynczy wpis: do 10 000 znaków. Wszystkie limity obowiązują jednocześnie.</p>
 <form id="upload">
-  <label>Plik z logami lub cechami<input id="file" type="file" accept=".log,.txt,.csv" required></label>
+  <label>Źródło danych<select id="source" disabled><option value="auto">Rozpoznaj automatycznie</option></select></label>
+  <small id="source-description">Po dodaniu pliku aplikacja zaproponuje źródło, format wejścia i model. Przed analizą potwierdzisz wybór.</small>
   <div class="row">
-    <label>Format logów / model<select id="choice"><option value="auto">Automatyczny dobór formatu i modelu</option></select></label>
-    <label>Kompletność danych<select id="scope"><option value="unknown">Nie ustalono</option><option value="sample">Próbka danych</option><option value="complete">Deklaruję pełny zapis</option></select></label>
+    <label id="format-field" hidden>Format wejścia<select id="input-format"></select></label>
+    <label id="model-field" hidden>Model<select id="model"></select></label>
   </div>
+  <small id="input-description" hidden></small>
+  <details id="model-details" hidden><summary>Szczegóły modelu</summary><p id="model-note"></p><small>Metryki i porównania są dostępne w zakładce Ocena modeli.</small></details>
+  <label>Plik z logami lub cechami<input id="file" type="file" accept=".log,.txt,.csv" required></label>
+  <label>Kompletność danych<select id="scope"><option value="unknown">Nie ustalono</option><option value="sample">Próbka danych</option><option value="complete">Deklaruję pełny zapis</option></select></label>
   <div class="row">
     <label>Strefa czasowa źródła — opcjonalnie<input id="zone" placeholder="Europe/Warsaw lub UTC" maxlength="100"></label>
     <label>Rok dla SSH bez roku — opcjonalnie<input id="year" type="number" min="1900" max="2100" step="1" placeholder="np. 2026"></label>
   </div>
   <small>Podaj strefę źródła tylko wtedy, gdy ją znasz. Jawna strefa w logu ma pierwszeństwo.</small>
-  <button id="submit" type="submit">Prześlij i przeanalizuj</button>
+  <button id="submit" type="submit" disabled>Przygotuj analizę</button>
   <button id="cancel" class="secondary" type="button" hidden>Przerwij przesyłanie</button>
 </form>
+<section id="confirmation" class="result" hidden>
+  <h2>Potwierdź analizę</h2>
+  <p id="selection-summary"></p>
+  <p id="selection-reason"></p>
+  <button id="confirm-analysis" type="button">Potwierdź i uruchom analizę</button>
+  <button id="edit-selection" class="secondary" type="button">Zmień wybór źródła lub modelu</button>
+</section>
 <progress id="progress" max="100" value="0" hidden aria-label="Postęp przesyłania"></progress>
 <p id="status" role="status" aria-live="polite"></p>
 <section id="results" class="result" hidden>
   <h2>Analiza zakończona</h2>
   <p id="summary"></p>
-  <p><a id="results-link" class="button" href="#" target="_blank" rel="noopener">Otwórz wyniki w nowej karcie</a></p>
-  <small>Strona wyników zawiera tabele wykryć, grup i wpisów oraz pobieranie JSON i CSV.</small>
+  <p><a id="results-link" class="button" href="#" target="_blank" rel="noopener" title="Otwiera wyniki w nowej karcie">Przejdź do wyników i przygotuj raport</a></p>
+  <small>Wyniki otworzą się w nowej karcie. W dashboardzie wybierzesz wskazania, grupy lub pojedyncze logi, a potem sprawdzisz zakres raportu.</small>
 </section>
 <script>
 const maxBytes = __MAX_BYTES__;
+const dashboardUrl = __DASHBOARD_URL_JSON__;
 const byId = id => document.getElementById(id);
 let activeRequest = null;
+let preparing = false;
+let pendingAnalysis = null;
 function status(message, error = false) {
   byId('status').textContent = message;
   byId('status').className = error ? 'error' : '';
 }
 function finished() {
   activeRequest = null;
-  byId('submit').disabled = false;
+  setBusy(false);
   byId('cancel').hidden = true;
   byId('progress').hidden = true;
 }
 function showResults(data) {
   byId('summary').textContent = `Zdarzenia: ${data.event_count} · Wykrycia: ${data.finding_count}`;
   const link = byId('results-link');
-  link.href = `/results/${encodeURIComponent(data.analysis_id)}`;
+  const url = new URL(dashboardUrl);
+  url.searchParams.set('view', 'analysis');
+  url.searchParams.set('analysis_id', data.analysis_id);
+  link.href = url.href;
   byId('results').hidden = false;
 }
 byId('cancel').onclick = () => activeRequest?.abort();
 let availableModels = [];
-const modelPreferences = {'HDFS_v1': 'hdfs_v1_count_logreg', 'HDFS_v3 TraceBench': 'hdfs_v3_tracebench_linearsvc'};
-function updateChoices() {
-  const select = byId('choice');
-  const previous = select.value;
-  select.replaceChildren(new Option('Automatyczny dobór formatu i modelu', 'auto'));
-  availableModels.forEach(model => select.add(new Option(model.title, model.model_id)));
-  select.value = [...select.options].some(option => option.value === previous) ? previous : 'auto';
+function compatibleModels() {
+  return availableModels.filter(model => model.source_id === byId('source').value && model.input_format === byId('input-format').value);
 }
+function preferredModel(models) { return models.find(model => model.preferred) || models[0]; }
+function invalidateSelection() {
+  pendingAnalysis = null;
+  byId('confirmation').hidden = true;
+  byId('results').hidden = true;
+  status('');
+}
+function setBusy(busy) {
+  ['source', 'input-format', 'model', 'file', 'scope', 'zone', 'year'].forEach(id => byId(id).disabled = busy);
+  byId('submit').disabled = busy || !availableModels.length;
+  byId('confirm-analysis').disabled = busy;
+  byId('edit-selection').disabled = busy;
+  if (!busy) byId('model').disabled = compatibleModels().length <= 1;
+}
+function updateModelDetails() {
+  const model = availableModels.find(item => item.model_id === byId('model').value);
+  if (!model || byId('source').value === 'auto') return;
+  byId('input-description').textContent = `Format wejścia: ${model.input_format_title}. ${model.input_description}`;
+  const scoreNote = model.training_type === 'unsupervised' ? 'Score wskazuje odstępstwo, nie prawdopodobieństwo anomalii.' :
+    model.model_id.includes('linearsvc') ? 'Przekształcony margines nie jest skalibrowanym prawdopodobieństwem.' :
+    'Score klasy dodatniej nie musi być skalibrowany i nie potwierdza incydentu.';
+  byId('model-note').textContent = `Model: ${model.title}. Zbiór treningowy: ${model.dataset}. Zadanie: ${model.task}. ` +
+    `Uczenie: ${model.training_type === 'unsupervised' ? 'nienadzorowane' : 'nadzorowane'}. ${model.note} ${scoreNote}`;
+  byId('file').accept = model.input_type === 'trace_features' ? '.csv' : '.log,.txt';
+}
+function updateModels() {
+  const models = compatibleModels();
+  byId('model').replaceChildren(...models.map(model => new Option(model.title + (model.preferred ? ' (proponowany)' : ''), model.model_id)));
+  byId('model').value = preferredModel(models)?.model_id || '';
+  byId('model').disabled = models.length <= 1;
+  updateModelDetails();
+}
+function updateFormats() {
+  const source = byId('source').value;
+  const automatic = source === 'auto';
+  const models = availableModels.filter(model => model.source_id === source);
+  const formats = [...new Map(models.map(model => [model.input_format, model])).values()];
+  byId('input-format').replaceChildren(...formats.map(model => new Option(model.input_format_title, model.input_format)));
+  byId('format-field').hidden = automatic || formats.length <= 1;
+  ['model-field', 'model-details', 'input-description'].forEach(id => byId(id).hidden = automatic);
+  byId('source-description').textContent = automatic ?
+    'Po dodaniu pliku aplikacja zaproponuje źródło, format wejścia i model. Przed analizą potwierdzisz wybór.' : models[0].source_description;
+  if (automatic) {
+    byId('model').replaceChildren();
+    byId('file').accept = '.log,.txt,.csv';
+  } else updateModels();
+}
+function selectionSignature(file) {
+  return JSON.stringify(['source', 'input-format', 'model', 'scope', 'zone', 'year'].map(id => byId(id).value).concat([file.name, file.size, file.lastModified]));
+}
+function showConfirmation(model, reason, file) {
+  pendingAnalysis = {model, file, reason, signature: selectionSignature(file), automatic: byId('source').value === 'auto'};
+  byId('selection-summary').textContent = `Źródło danych: ${model.source_title}. Format wejścia: ${model.input_format_title}. Model: ${model.title}.`;
+  byId('selection-reason').textContent = reason + ' ' + model.source_description + ' ' + model.input_description;
+  byId('confirmation').hidden = false;
+  byId('edit-selection').hidden = !pendingAnalysis.automatic;
+  status('Sprawdź proponowany wybór poniżej. Plik nie został jeszcze przesłany do analizy.');
+}
+byId('source').onchange = () => { invalidateSelection(); updateFormats(); };
+byId('input-format').onchange = () => { invalidateSelection(); updateModels(); };
+byId('model').onchange = () => { invalidateSelection(); updateModelDetails(); };
+['file', 'scope', 'zone', 'year'].forEach(id => byId(id).onchange = invalidateSelection);
+['zone', 'year'].forEach(id => byId(id).oninput = invalidateSelection);
+byId('edit-selection').onclick = () => {
+  if (!pendingAnalysis) return;
+  const model = pendingAnalysis.model;
+  byId('source').value = model.source_id;
+  updateFormats();
+  byId('input-format').value = model.input_format;
+  updateModels();
+  byId('model').value = model.model_id;
+  updateModelDetails();
+  invalidateSelection();
+};
 fetch('/api/v1/models').then(response => {
   if (!response.ok) throw new Error('catalog');
   return response.json();
 }).then(catalog => {
   availableModels = (catalog.models || []).filter(model => model.available);
-  updateChoices();
+  const sources = [...new Map(availableModels.map(model => [model.source_id, model])).values()];
+  const first = ['hdfs', 'ssh', 'windows', 'linux'];
+  const rank = id => first.includes(id) ? first.indexOf(id) : first.length;
+  sources.sort((a, b) => rank(a.source_id) - rank(b.source_id) || a.source_title.localeCompare(b.source_title));
+  byId('source').replaceChildren(new Option('Rozpoznaj automatycznie', 'auto'), ...sources.map(model => new Option(model.source_title, model.source_id)));
+  updateFormats();
+  setBusy(false);
+  if (!availableModels.length) status('Brak dostępnych modeli. Sprawdź artefakty w API.', true);
 }).catch(() => status('Nie udało się pobrać katalogu dostępnych formatów i modeli.', true));
 byId('upload').onsubmit = async event => {
   event.preventDefault();
+  if (preparing || activeRequest) return;
+  invalidateSelection();
   const file = byId('file').files[0];
-  byId('results').hidden = true;
   if (!file || file.size === 0) return status('Wybierz niepusty plik z logami.', true);
   if (file.size > maxBytes) return status('Plik może mieć maksymalnie 2 GB (2048 MiB).', true);
-  const choice = byId('choice').value;
-  let source = 'auto';
-  let modelId = choice === 'auto' ? 'auto' : choice;
-  let selectedModel = availableModels.find(model => model.model_id === modelId);
-  let modelTitle = selectedModel?.title || 'Automatyczny dobór formatu i modelu';
-  let reason = choice === 'auto' ? 'Format i model zostaną rozpoznane automatycznie.' : 'Format i model wybrano z listy.';
-  if (choice === 'auto') {
-    try {
+  let selectedModel = compatibleModels().find(model => model.model_id === byId('model').value);
+  let reason = 'Źródło, format i model wybrano ręcznie.';
+  preparing = true;
+  setBusy(true);
+  try {
+    if (byId('source').value === 'auto') {
       const sampleText = (await file.slice(0, 512 * 1024).text()).replace(/^\uFEFF/, '');
       if (/^TaskID(?:,|$)/.test(sampleText.split(/\r?\n/, 1)[0])) {
-        source = 'HDFS_v3 TraceBench';
-        modelId = modelPreferences[source];
-        selectedModel = availableModels.find(model => model.model_id === modelId);
+        selectedModel = preferredModel(availableModels.filter(model => model.input_type === 'trace_features'));
         if (!selectedModel) return status('Brak dostępnego modelu TraceBench.', true);
-        modelTitle = selectedModel.title;
         reason = 'Rozpoznano nagłówek CSV TraceBench.';
       } else {
         const sample = sampleText.split(/\r?\n/).filter(line => line.trim()).slice(0, 100);
         const response = await fetch('/api/v1/models/detect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({logs: sample, log_format: 'raw'})});
         const detected = await response.json();
         if (!response.ok || !detected.model_id) return status(detected.reason || detected.detail || 'Nie rozpoznano modelu. Wybierz format ręcznie.', true);
-        modelId = detected.model_id;
-        selectedModel = availableModels.find(model => model.model_id === modelId);
+        selectedModel = availableModels.find(model => model.model_id === detected.model_id);
         if (!selectedModel) return status('Rozpoznany model nie jest dostępny w projekcie.', true);
-        source = selectedModel.dataset;
-        modelTitle = selectedModel.title;
         reason = detected.reason;
       }
-    } catch { return status('Nie udało się rozpoznać formatu. Wybierz model ręcznie.', true); }
-  } else {
+    }
     if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
-    source = selectedModel.dataset;
+    if (selectedModel.input_type === 'trace_features' && !file.name.toLowerCase().endsWith('.csv')) {
+      return status('Wybrany format TraceBench wymaga pliku CSV.', true);
+    }
+    if (selectedModel.input_type !== 'trace_features' && !/\.(log|txt)$/i.test(file.name)) {
+      return status('Wybrany format wymaga pliku .log lub .txt.', true);
+    }
+    if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.input_type === 'hdfs_logs') {
+      reason += ' Reguły zostaną sprawdzone, a model otrzyma wszystkie wpisy dla zachowania sekwencji HDFS.';
+    } else if (selectedModel.model_id === 'ssh_outlier') {
+      reason += ' Reguły zostaną sprawdzone przed modelem; model otrzyma tylko nieobjęte wpisy.';
+    } else {
+      reason += ' Dla tego źródła brak aktywnych reguł parsera; dane trafią bezpośrednio do modelu.';
+    }
+    if (selectedModel.input_type === 'trace_features' && file.size > 10 * 1024 * 1024) {
+      return status('CSV TraceBench może mieć maksymalnie 10 MB.', true);
+    }
+    showConfirmation(selectedModel, reason, file);
+  } catch { status('Nie udało się rozpoznać formatu. Wybierz źródło i model ręcznie.', true); }
+  finally { preparing = false; setBusy(false); }
+};
+byId('confirm-analysis').onclick = () => {
+  if (!pendingAnalysis || preparing || activeRequest) return;
+  const file = byId('file').files[0];
+  if (!file || pendingAnalysis.signature !== selectionSignature(file)) {
+    invalidateSelection();
+    return status('Dane lub ustawienia zmieniły się. Przygotuj analizę ponownie.', true);
   }
-  if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
-  if (selectedModel.input_type === 'trace_features' && !file.name.toLowerCase().endsWith('.csv')) {
-    return status('Wybrany format TraceBench wymaga pliku CSV.', true);
-  }
-  if (selectedModel.input_type !== 'trace_features' && file.name.toLowerCase().endsWith('.csv')) {
-    return status('Wybrany format wymaga pliku .log lub .txt.', true);
-  }
-  if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.model_id === 'ssh_outlier') {
-    reason += ' Reguły zostaną sprawdzone przed modelem; otrzyma on tylko nieobjęte wpisy.';
-  } else {
-    reason += ' Dla tego źródła brak aktywnych reguł parsera; wpisy trafią bezpośrednio do modelu.';
-  }
-  if (selectedModel.input_type === 'trace_features' && file.size > 10 * 1024 * 1024) {
-    return status('CSV TraceBench może mieć maksymalnie 10 MB.', true);
-  }
-  if (!window.confirm(`Przed uruchomieniem: ${modelTitle}. ${reason}\n\nCzy uruchomić analizę?`)) return status('Anulowano. Plik nie został przesłany.');
-  const params = new URLSearchParams({source, model_id: modelId, data_scope: byId('scope').value});
+  const selectedModel = pendingAnalysis.model;
+  const params = new URLSearchParams({source: selectedModel.dataset, model_id: selectedModel.model_id, data_scope: byId('scope').value});
   if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.input_type === 'hdfs_logs') params.set('log_format', 'hdfs');
   if (selectedModel.model_id === 'ssh_outlier') params.set('log_format', 'ssh');
   if (byId('zone').value.trim()) params.set('source_timezone', byId('zone').value.trim());
   if (byId('year').value) params.set('source_year', byId('year').value);
   const xhr = new XMLHttpRequest();
   activeRequest = xhr;
-  byId('submit').disabled = true;
+  pendingAnalysis = null;
+  byId('confirmation').hidden = true;
+  setBusy(true);
   byId('cancel').hidden = false;
   byId('progress').value = 0;
   byId('progress').hidden = false;
@@ -165,7 +263,7 @@ byId('upload').onsubmit = async event => {
       return status(typeof data.detail === 'string' ? data.detail : 'Sprawdź ustawienia źródła i format pliku.', true);
     }
     if (!data.analysis_id) return status('API nie zwróciło identyfikatora analizy.', true);
-    status('Analiza zakończona. Wyniki otworzą się w nowej karcie po kliknięciu poniższego przycisku.');
+    status('Analiza zakończona. Przejdź do wyników poniższym przyciskiem.');
     showResults(data);
   };
   xhr.onerror = () => { finished(); status('Nie można połączyć się z API. Sprawdź, czy jest uruchomione.', true); };

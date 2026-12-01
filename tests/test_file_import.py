@@ -121,6 +121,9 @@ def test_import_form_uses_raw_file_upload_and_links_to_results_page():
     assert str(MAX_FILE_BYTES) in response.text and "10000" in response.text
     assert "__MAX_BYTES__" not in response.text and "__MAX_LINES__" not in response.text
     assert 'id="results-link"' in response.text and 'target="_blank"' in response.text
+    assert 'rel="noopener"' in response.text and 'target="_top"' not in response.text
+    assert "__DASHBOARD_URL_JSON__" not in response.text
+    assert "http://localhost:8501/" in response.text
     assert "xhr.send(file)" in response.text and "FileReader" not in response.text
 
 

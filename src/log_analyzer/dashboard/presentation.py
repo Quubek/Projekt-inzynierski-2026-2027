@@ -14,6 +14,18 @@ PRIORITIES = {
     "unassessed": "⚪ Nie oceniono", "low": "🔵 Niski", "medium": "🟡 Średni",
     "high": "🟠 Wysoki", "critical": "🔴 Krytyczny",
 }
+REPORT_KINDS = {"findings": "Ze wskazań", "groups": "Z grup zdarzeń",
+                "events": "Z pojedynczych logów", "legacy": "Starszy raport"}
+FINDING_SOURCE_FILTERS = {"all": "Wszystkie", "rules": "Reguły", "ml": "Model ML"}
+
+
+def finding_source_matches(finding, source):
+    return source == "all" or finding.source in (source, "both")
+
+
+def short_report_description(text, limit=150):
+    text = " ".join(text.split()) if text else "Brak opisu"
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
 def event_time(event):

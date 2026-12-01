@@ -55,7 +55,7 @@ def test_analysis_report_history_roundtrip(ollama_client, log_format):
     assert report["generation_mode"] == "manual"
     assert report["tresc"]["schema_version"] == 2
     assert len(report["tresc"]["zalecenia"]) == 2
-    assert report["prompt_version"] == "log-report-v4"
+    assert report["prompt_version"] == "log-report-v6"
     assert "wybrano ręcznie" in report["tresc"]["powod_wskazania"]
     assert any("nie została w pełni sprawdzona" in note for note in report["uwagi_weryfikacji"])
     assert any("nie oznacza braku anomalii" in note for note in report["uwagi_weryfikacji"])
@@ -219,14 +219,16 @@ def test_dashboard_can_generate_and_open_report_through_real_api(ollama_client, 
     page.text_area(key="analysis_text").set_value("\n".join(payload["logs"]))
     page.button(key="submit_analysis").click().run()
     page.button(key="confirm_analysis").click().run()
-    page.button(key="generate_group_report").click().run()
+    page.multiselect(key=f"report_groups_{page.query_params['analysis_id']}").set_value(["server01"]).run()
+    page.button(key="prepare_analysis_report").click().run()
+    ollama_client.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception and not page.error
     assert page.success
-    page.button(key="open_analysis_report").click().run()
-    assert not page.exception
     assert page.title[0].value == "Szczegóły raportu"
     assert payload["logs"][0] in page.code[0].value
     page.button(key="back_from_report").click().run()
     assert not page.exception
-    assert page.button(key="generate_group_report").disabled
+    page.button(key="prepare_analysis_report").click().run()
+    assert page.button(key="open_prepared_report")
     ollama_client.chat.assert_called_once()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from log_analyzer.detection.model_choices import choice_metadata
 
 
 def _project_root() -> Path:
@@ -114,6 +115,7 @@ def list_models() -> list[dict]:
         artifact_path = model_dir() / spec["artifact"]
         item = {key: value for key, value in spec.items() if key not in {"artifact", "metrics_file"}}
         item["available"] = artifact_path.is_file()
+        item.update(choice_metadata(item))
         item["metrics"] = None
         if spec["metrics_file"]:
             metrics_path = reports_dir() / spec["metrics_file"]

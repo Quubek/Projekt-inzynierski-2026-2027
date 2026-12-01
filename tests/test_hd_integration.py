@@ -70,8 +70,9 @@ def test_ml_report_uses_new_schema_and_opens_in_dashboard(fake_models, monkeypat
     assert not page.exception and not page.error
     assert not any("Dopasowane reguły" in item.value for item in page.caption)
     assert any("blk_2" in item.value for item in page.caption)
-    page.button(key="generate_finding_report").click().run()
-    page.button(key="open_finding_report").click().run()
+    page.button(key="prepare_finding_report").click().run()
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception and not page.error
     assert page.title[0].value == "Szczegóły raportu"
     report = backend.get("/api/v1/reports/" + page.query_params["report_id"]).json()

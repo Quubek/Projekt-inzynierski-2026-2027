@@ -18,6 +18,8 @@ def navigate(
     finding_id: str | None = None, analysis_id: str | None = None,
 ) -> None:
     params = {"view": view}
+    if analysis_id and view in ("analysis", "report_preview", "report", "finding", "findings"):
+        params["analysis_id"] = analysis_id
     if view == "report" and report_id:
         params.update(report_id=report_id, back=back)
         if finding_id:
@@ -47,9 +49,10 @@ def render_navigation(view: str) -> None:
         if back not in ("history", "analysis", "finding"):
             back = "history"
         previous.button(
-            {"history": "← Wróć do historii", "analysis": "← Wróć do analizy", "finding": "← Wróć do wykrycia"}[back],
+            {"history": "Wróć do historii", "analysis": "Wróć do wyników analizy", "finding": "Wróć do wykrycia"}[back],
             key="back_from_report", on_click=navigate, args=(back,),
-            kwargs={"finding_id": st.query_params.get("finding_id")} if back == "finding" else None,
+            kwargs={"finding_id": st.query_params.get("finding_id"), "analysis_id": st.query_params.get("analysis_id")},
         )
     elif view == "finding":
-        previous.button("← Wróć do wykryć", key="back_to_findings", on_click=navigate, args=("findings",))
+        previous.button("← Wróć do wykryć", key="back_to_findings", on_click=navigate, args=("findings",),
+                        kwargs={"analysis_id": st.query_params.get("analysis_id")})

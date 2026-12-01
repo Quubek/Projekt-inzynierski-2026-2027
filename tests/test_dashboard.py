@@ -113,7 +113,7 @@ def test_dashboard_passes_filter_and_clears_it(monkeypatch):
     app.run(timeout=15)
     app.text_input(key="filter_id").set_value("example-id").run()
     assert not app.exception
-    assert any(call.kwargs.get("report_id_query") == "example-id" for call in api.history.call_args_list)
+    assert any(call.kwargs.get("query") == "example-id" for call in api.history.call_args_list)
     app.button(key="clear_filters").click().run()
     assert not app.exception
     assert app.text_input(key="filter_id").value == ""

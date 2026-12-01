@@ -111,9 +111,11 @@ class ReportsApi:
             raise ReportsApiError("Odpowiedź detektora formatu nie jest zgodna ze strukturą API.") from error
 
     def generate_report(self, analysis_id: str, group_id: str | None = None, *, finding_id: str | None = None,
-                        group_ids: list[str] | None = None) -> RaportZdarzen:
+                        group_ids: list[str] | None = None, finding_ids: list[str] | None = None,
+                        event_ids: list[str] | None = None) -> RaportZdarzen:
         payload = {key: value for key, value in {
             "group_id": group_id, "group_ids": group_ids, "finding_id": finding_id,
+            "finding_ids": finding_ids, "event_ids": event_ids,
         }.items() if value is not None}
         try:
             return RaportZdarzen.model_validate(self._request(

@@ -18,12 +18,14 @@ from log_analyzer.dashboard.rule_help import render_finding_rules, render_rule_l
 from log_analyzer.dashboard.rule_catalog import render_rule_catalog
 from log_analyzer.detection.catalog import finding_title
 from log_analyzer.dashboard.navigation import VIEWS, navigate, render_navigation
-from log_analyzer.dashboard.presentation import report_host
+from log_analyzer.dashboard.presentation import REPORT_KINDS, report_host, short_report_description
+from log_analyzer.dashboard.report_flow import render_report_preview
+from log_analyzer.dashboard.report_notes import render_report_notes
 
 
 FILTER_DEFAULTS = {
     "filter_id": "", "filter_host": ("all", ""),
-    "filter_from": None, "filter_to": None,
+    "filter_from": None, "filter_to": None, "filter_kind": "all",
 }
 
 
@@ -48,13 +50,17 @@ def render_filters(hosts: list[str]) -> dict:
     for key, default in FILTER_DEFAULTS.items():
         if key not in st.session_state:
             st.session_state[key] = saved.get(key, default)
-    with st.expander("Filtry raportów", expanded=any(saved.get(key) != value for key, value in FILTER_DEFAULTS.items())):
+    query = st.text_input(
+        "Szukaj raportu — ID raportu lub identyfikator grupy",
+        placeholder="Wpisz ID raportu, BlockID lub ich fragment, np. blk_123",
+        max_chars=512, key="filter_id",
+    ).strip()
+    additional = {key: value for key, value in FILTER_DEFAULTS.items() if key != "filter_id"}
+    with st.expander("Filtry dodatkowe", expanded=any(saved.get(key, value) != value for key, value in additional.items())):
         st.caption("Daty dotyczą utworzenia raportu, w strefie UTC.")
-        search, host_filter, start, end = st.columns([2, 2, 1, 1])
-        query = search.text_input(
-            "Identyfikator raportu", placeholder="Wpisz całe ID lub fragment",
-            max_chars=64, key="filter_id",
-        ).strip()
+        kind_col, host_filter, start, end = st.columns([2, 2, 1, 1])
+        kind = kind_col.selectbox("Rodzaj raportu", ["all", *REPORT_KINDS], key="filter_kind",
+                                  format_func=lambda value: "Wszystkie rodzaje" if value == "all" else REPORT_KINDS[value])
         choices = [("all", ""), ("unknown", ""), *[("host", host) for host in hosts]]
         if st.session_state.get("filter_host") not in choices:
             st.session_state.pop("filter_host", None)
@@ -67,7 +73,7 @@ def render_filters(hosts: list[str]) -> dict:
         )
         date_from = start.date_input("Utworzono od", value=None, key="filter_from", format="DD.MM.YYYY")
         date_to = end.date_input("Utworzono do", value=None, key="filter_to", format="DD.MM.YYYY")
-        st.button("Wyczyść filtry", key="clear_filters", on_click=reset_filters)
+    st.button("Wyczyść wyszukiwanie i filtry", key="clear_filters", on_click=reset_filters)
 
     # Wartości niezwiązane z widgetami pozostają po zmianie widoku.
     st.session_state["saved_history_filters"] = {
@@ -79,7 +85,9 @@ def render_filters(hosts: list[str]) -> dict:
         st.stop()
     params = {}
     if query:
-        params["report_id_query"] = query
+        params["query"] = query
+    if kind != "all":
+        params["report_kind"] = kind
     if selected[0] == "host":
         params["host"] = selected[1]
     elif selected[0] == "unknown":
@@ -106,15 +114,13 @@ def render_report(report: RaportZdarzen) -> None:
         f"Host: {report_host(report)} · Zdarzenia: {report.liczba_zdarzen} · "
         f"Utworzono: {format_time(report.created_at)}"
     )
-    if report.finding:
+    if report.findings:
+        for finding in report.findings:
+            st.text(finding_title(finding))
+            render_finding_rules(finding)
+    elif report.finding:
         render_finding_rules(report.finding)
-    elif report.group_ids:
-        st.caption(f"Ręczny wybór grup: {len(report.group_ids)}. Wspólny raport nie potwierdza jednego incydentu.")
-    if report.llm_input_mode == "aggregated":
-        st.info(f"LLM otrzymał agregaty wszystkich {report.liczba_zdarzen} zdarzeń i {len(report.llm_event_ids)} przykładów. "
-                f"Pozostałych {report.llm_omitted_events} wpisów nie przekazano w oryginalnej postaci. Pełne logi zachowano w źródłach raportu.")
-    for note in report.uwagi_weryfikacji:
-        st.warning(note)
+    render_report_notes(report)
     summary, sources, metadata = st.tabs(["Podsumowanie", "Zdarzenia źródłowe", "Dane raportu"])
     with summary:
         if isinstance(report.tresc, UstrukturyzowanaTrescRaportu):
@@ -126,6 +132,7 @@ def render_report(report: RaportZdarzen) -> None:
                 st.text(report.tresc.powod_wskazania)
             with st.container(border=True):
                 st.subheader("Ograniczenia oceny")
+                st.caption("Ograniczenia wskazane przez Ollamę na podstawie przekazanych danych.")
                 for limitation in report.tresc.ograniczenia_oceny:
                     st.text(f"• {limitation}")
                 if not report.tresc.ograniczenia_oceny:
@@ -142,7 +149,6 @@ def render_report(report: RaportZdarzen) -> None:
             with st.container(border=True):
                 st.subheader("Rekomendacja modelu")
                 st.text(report.tresc.rekomendacja)
-        st.caption("Treść wygenerowana przez LLM wymaga oceny analityka.")
     with sources:
         st.subheader("Oryginalne logi")
         st.caption("Identyfikatory i treść zdarzeń wykorzystanych w raporcie.")
@@ -157,20 +163,26 @@ def render_report(report: RaportZdarzen) -> None:
             st.text(f"Zdarzenia bez hosta wyodrębnionego do metadanych: {report.liczba_zdarzen_bez_hosta}")
         st.text(f"Utworzono raport: {format_time(report.created_at)}")
         st.text(f"Liczba zdarzeń: {report.liczba_zdarzen}")
+        if report.report_kind:
+            st.text("Rodzaj raportu: " + REPORT_KINDS[report.report_kind])
         if report.prompt_version:
             st.text(f"Wersja prompta: {report.prompt_version}")
         if report.llm_model:
             st.text(f"Model: {report.llm_model}")
         if report.analysis_id:
             st.text(f"Analiza źródłowa: {report.analysis_id}")
-            if report.group_ids:
-                with st.expander(f"Wybrane grupy ({len(report.group_ids)})"):
-                    st.text("\n".join(report.group_ids))
-            elif report.group_id:
-                st.text(f"Grupa: {report.group_id}")
-            st.caption("Raport uruchomiono ręcznie. Samo wygenerowanie raportu nie potwierdza anomalii.")
+        if report.group_ids:
+            with st.expander(f"Wybrane grupy ({len(report.group_ids)})"):
+                st.text("\n".join(report.group_ids))
+        elif report.group_id:
+            st.text(f"Grupa: {report.group_id}")
+        if report.source_group_ids and report.source_group_ids != report.group_ids:
+            with st.expander(f"Grupy źródłowe ({len(report.source_group_ids)})"):
+                st.text("\n".join(report.source_group_ids))
         if report.finding:
             st.text(f"Wykrycie: {finding_title(report.finding)}")
+        elif report.findings:
+            st.text("Wskazania: " + ", ".join(finding_title(item) for item in report.findings))
         st.markdown("#### Czas zdarzeń")
         if report.czas_od is not None:
             st.write(f"{format_time(report.czas_od)} → {format_time(report.czas_do)}")
@@ -179,11 +191,6 @@ def render_report(report: RaportZdarzen) -> None:
             st.caption("Przedział czasu źródłowego. Nie przeliczono go na UTC.")
         else:
             st.caption("Brak danych pozwalających ustalić przedział czasu zdarzeń.")
-        if report.liczba_zdarzen_bez_czasu:
-            st.warning(
-                f"Zdarzenia bez czasu ze strefą umożliwiającą przeliczenie na UTC: {report.liczba_zdarzen_bez_czasu} "
-                f"z {report.liczba_zdarzen}. Czas utworzenia raportu nie jest czasem zdarzeń."
-            )
         with st.expander("Pełny raport JSON"):
             st.json(report.model_dump(mode="json"))
 
@@ -248,7 +255,7 @@ def render_history() -> None:
                 st.session_state["history_page"] = 1
             table_title, pagination = st.columns([3, 1], vertical_alignment="bottom")
             table_title.caption(
-                f"Znaleziono raportów: {history.total} · Znane hosty: {history.known_host_count}"
+                f"Znaleziono raportów: {history.total}"
             )
             page = pagination.number_input(
                 "Strona", min_value=1, max_value=pages, step=1, key="history_page",
@@ -268,8 +275,9 @@ def render_history() -> None:
             rows = [{
                 "Utworzono (UTC)": format_time(item.created_at),
                 "Host": report_host(item),
-                "Zdarzenia": item.liczba_zdarzen,
-                "Podsumowanie": item.podsumowanie or "Brak podsumowania",
+                "Rodzaj raportu": REPORT_KINDS[item.report_kind],
+                "Liczba zdarzeń": item.liczba_zdarzen,
+                "Krótki opis": short_report_description(item.podsumowanie),
                 "ID": str(item.report_id)[:8],
             } for item in history.reports]
             ids = ":".join(str(item.report_id) for item in history.reports)
@@ -278,8 +286,8 @@ def render_history() -> None:
                 rows, hide_index=True, width="stretch", on_select="rerun",
                 selection_mode="single-row", key=f"reports_{table_key}",
                 column_config={
-                    "Zdarzenia": st.column_config.NumberColumn(format="%d", width="small"),
-                    "Podsumowanie": st.column_config.TextColumn(width="large"),
+                    "Liczba zdarzeń": st.column_config.NumberColumn(format="%d", width="small"),
+                    "Krótki opis": st.column_config.TextColumn(width="large"),
                     "ID": st.column_config.TextColumn(width="small"),
                 },
             )
@@ -289,6 +297,16 @@ def render_history() -> None:
                 str(history.reports[index].report_id)
                 if index is not None and index < len(history.reports) else None
             )
+            if selected_id:
+                item = history.reports[index]
+                st.caption(f"Wybrany raport: {item.report_id} · {REPORT_KINDS[item.report_kind]}")
+                if item.group_ids:
+                    preview = ", ".join(item.group_ids[:3])
+                    remaining = len(item.group_ids) - 3
+                    st.text(f"Grupy źródłowe: {len(item.group_ids)} · {preview}" + (f" · i {remaining} więcej" if remaining > 0 else ""))
+                    st.caption("Pełna lista dostępna w szczegółach raportu lub jego JSON.")
+                else:
+                    st.caption("Nie zapisano identyfikatorów grup dla tego raportu.")
             st.button(
                 "Otwórz raport", key="open_report", type="primary",
                 disabled=selected_id is None, on_click=navigate,
@@ -307,7 +325,14 @@ def render_report_page() -> None:
         return
     try:
         with ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
-            render_report(api.report(report_id))
+            report = api.report(report_id)
+        st.success("Raport jest zapisany w historii.")
+        actions = st.columns(2)
+        if report.analysis_id:
+            actions[0].button("Wyniki analizy źródłowej", key="report_source_analysis", on_click=navigate,
+                              args=("analysis",), kwargs={"analysis_id": report.analysis_id})
+        actions[1].button("Przejdź do historii", key="report_history", on_click=navigate, args=("history",))
+        render_report(report)
     except ReportsApiError as error:
         st.error(str(error))
         st.button("Spróbuj ponownie", key="retry_report")
@@ -330,7 +355,7 @@ def main() -> None:
         </style>""", unsafe_allow_html=True,
     )
     view = st.query_params.get("view", "home")
-    if view not in (*VIEWS, "report", "finding"):
+    if view not in (*VIEWS, "report", "finding", "report_preview"):
         view = "home"
     render_navigation(view)
     if view == "home":
@@ -339,6 +364,8 @@ def main() -> None:
         render_history()
     elif view == "report":
         render_report_page()
+    elif view == "report_preview":
+        render_report_preview()
     elif view == "analysis":
         render_analysis()
     elif view == "findings":

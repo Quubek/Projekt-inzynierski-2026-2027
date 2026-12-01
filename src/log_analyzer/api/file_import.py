@@ -2,7 +2,6 @@
 
 import csv
 import io
-from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -20,6 +19,7 @@ from log_analyzer.detection.model_registry import list_models
 from log_analyzer.detection.model_selection import detect_model
 from log_analyzer.parsing.file_input import LogFileReader, LogImportError, MAX_FILE_BYTES
 from log_analyzer.storage import sqlite_repo
+from log_analyzer.api.pages import dashboard_page
 
 
 TRACE_CSV_MAX_BYTES = 10 * 1024 * 1024
@@ -65,7 +65,7 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
 
     @router.get("/import", response_class=HTMLResponse, include_in_schema=False)
     def import_page():
-        page = Path(__file__).with_name("import.html").read_text(encoding="utf-8")
+        page = dashboard_page("import.html")
         page = page.replace("__MAX_BYTES__", str(MAX_FILE_BYTES)).replace("__MAX_LINES__", str(MAX_LOG_LINES))
         return HTMLResponse(page)
 

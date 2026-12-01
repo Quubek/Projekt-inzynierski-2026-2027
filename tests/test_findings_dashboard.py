@@ -49,9 +49,10 @@ def test_findings_list_detail_and_report_roundtrip(connected_api, monkeypatch):
     assert not page.exception and not page.error
     assert "reguły" in page.warning[0].value.casefold()
     assert WARN in page.code[0].value
-    page.button(key="generate_finding_report").click().run()
+    page.button(key="prepare_finding_report").click().run()
     assert not page.exception and not page.error
-    page.button(key="open_finding_report").click().run()
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception and page.title[0].value == "Szczegóły raportu"
     report = backend.get(f"/api/v1/reports/{page.query_params['report_id']}").json()
     assert report["finding"]["finding_id"] == analysis["findings"][0]["finding_id"]
@@ -59,7 +60,8 @@ def test_findings_list_detail_and_report_roundtrip(connected_api, monkeypatch):
     assert report["czas_zrodlowy_od"] == "2008-11-09T20:36:15"
     page.button(key="back_from_report").click().run()
     assert not page.exception and page.title[0].value == "Szczegóły wykrycia"
-    assert page.button(key="generate_finding_report").disabled
+    page.button(key="prepare_finding_report").click().run()
+    assert page.button(key="open_prepared_report")
     llm.chat.assert_called_once()
 
 
