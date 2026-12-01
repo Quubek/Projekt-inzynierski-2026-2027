@@ -23,9 +23,12 @@ SSH = re.compile(
 BLOCK = re.compile(r"blk_-?\d+")
 IP = r"(?:\d{1,3}\.){3}\d{1,3}"
 SSH_LOGIN = re.compile(
-    r"^(?:Failed|Accepted) password for (?:invalid user )?(?P<user>\S+) "
-    r"from (?P<source_ip>\S+) port (?P<port>\d+)"
+    r"^(?P<status>Failed|Accepted) (?P<method>password|publickey|keyboard-interactive|hostbased|gssapi-with-mic) "
+    r"for (?:(?P<invalid>invalid user) )?(?P<user>\S+) from (?P<source_ip>\S+)"
+    r"(?: port (?P<port>\d+))?"
 )
+SSH_INVALID_USER = re.compile(r"^Invalid user (?P<user>\S+) from (?P<source_ip>\S+)(?: port (?P<port>\d+))?")
+SSH_PAM_FAILURE = re.compile(r"authentication failure;.*?rhost=(?P<source_ip>\S+).*?user=(?P<user>\S+)")
 
 
 def event_details(message: str, log_format: str) -> tuple[str, dict[str, str]]:
@@ -33,7 +36,16 @@ def event_details(message: str, log_format: str) -> tuple[str, dict[str, str]]:
     if log_format == "ssh":
         login = SSH_LOGIN.match(message)
         if login:
-            return ("login_failed" if message.startswith("Failed") else "login_succeeded"), login.groupdict()
+            values = {key: value for key, value in login.groupdict().items() if value is not None}
+            if values.get("invalid"):
+                return "login_invalid_user", values
+            return ("login_failed" if values["status"] == "Failed" else "login_succeeded"), values
+        invalid_user = SSH_INVALID_USER.match(message)
+        if invalid_user:
+            return "login_invalid_user", {key: value for key, value in invalid_user.groupdict().items() if value}
+        pam_failure = SSH_PAM_FAILURE.search(message)
+        if pam_failure:
+            return "login_auth_failure", pam_failure.groupdict()
         return "other", parameters
     prefix = re.match(rf"(?P<node_ip>{IP}):(?P<node_port>\d+):?\s*(?:Got exception|Served block)", message)
     if prefix:
@@ -51,6 +63,16 @@ def event_details(message: str, log_format: str) -> tuple[str, dict[str, str]]:
     if request:
         parameters.update(request.groupdict())
         return "block_delete_request" if request["operation"] == "delete" else "block_replicate_request", parameters
+    integrity_error = (
+        re.search(r"corrupt(?:ed|ion)?|verification failed|invalid block", message, re.I)
+        or re.search(r"checksum.{0,40}(?:mismatch|failed|error|invalid)|(?:mismatch|failed|error).{0,40}checksum", message, re.I)
+    )
+    if integrity_error:
+        return "block_integrity_failure", parameters
+    if (re.search(r"\b(?:exception|failed|failure|timeout|timed out)\b", message, re.I)
+            and re.search(r"\b(?:block|blk_-?\d+|transfer|replicat|packetresponder)\b", message, re.I)
+            and not re.search(r"Got exception while serving", message, re.I)):
+        return "block_operation_failure", parameters
     categories = [
         ("Got exception while serving", "block_serving_exception"), ("Served block", "block_served"),
         ("Receiving block", "block_receiving"), ("Received block", "block_received"),

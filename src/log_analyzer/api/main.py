@@ -1,37 +1,80 @@
 """Uruchomienie:  python -m uvicorn log_analyzer.api.main:app --app-dir src."""
 
 import json
-import os
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import UUID
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse
 from httpx import RequestError, TimeoutException
 from ollama import ResponseError
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
     AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GenerateReportRequest,
-    RaportZdarzen, ReportHistory,
+    ModelCatalogResponse, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest,
+    ModelPredictionResponse, RaportZdarzen, ReportHistory,
 )
 from log_analyzer.evaluation import load_evaluation_results
-from log_analyzer.detection.model import model_is_available
+from log_analyzer.detection.model_analysis import build_model_analysis
+from log_analyzer.detection.model_inference import catalog_response, predict_with_model
+from log_analyzer.detection.model_registry import list_models
+from log_analyzer.detection.model_selection import detect_model
 from log_analyzer.pipeline import analyze
 from log_analyzer.reporting import service as reporting_service
-from log_analyzer.reporting.ollama_klient import EmptyModelOutputError
+from log_analyzer.reporting.ollama_klient import ContradictoryModelOutputError, EmptyModelOutputError
 from log_analyzer.storage import sqlite_repo
 from log_analyzer.api.file_import import build_file_import_router
 
 app = FastAPI(title="Analiza logow - API JB", version="0.1.0")
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, error: RequestValidationError):
+    errors = error.errors()
+    for item in errors:
+        if item.get("type") == "finite_number" and isinstance(item.get("input"), float):
+            item["input"] = str(item["input"])
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
 @app.get("/health")
 def health():
-    model_path = os.getenv("DETECTION_MODEL_PATH")
-    detection = "configured" if model_path and model_is_available(model_path) else "not_configured"
-    return {"status": "ok", "detection": detection, "rules": "hdfs-rules-v1", "reporting": "manual"}
+    detection = "configured" if any(item["available"] for item in list_models()) else "not_configured"
+    return {
+        "status": "ok", "detection": detection, "available_models": sum(item["available"] for item in list_models()),
+        "rules": "log-rules-v2", "reporting": "manual",
+    }
+
+
+@app.get("/api/v1/models", response_model=ModelCatalogResponse)
+def read_models():
+    return catalog_response()
+
+
+@app.post("/api/v1/models/detect", response_model=ModelDetectionResponse)
+def detect_model_endpoint(request: ModelDetectionRequest):
+    return detect_model(request.logs, request.log_format)
+
+
+@app.post("/api/v1/model-predictions", response_model=ModelPredictionResponse)
+def predict_model(request: ModelPredictionRequest):
+    try:
+        return predict_with_model(request)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (OSError, EOFError, ImportError, AttributeError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Nie można wczytać artefaktu. Sprawdź wersje scikit-learn/joblib i zgodność modelu.",
+        ) from error
 
 
 @app.get("/api/v1/evaluation", response_model=EvaluationResults)
@@ -57,7 +100,31 @@ def analyze_logs(request: AnalyzeRequest):
     return result
 
 
+@app.post("/api/v1/analyze/model", response_model=AnalysisResponse)
+def analyze_with_model_only(request: ModelPredictionRequest):
+    """Zapisuje analizę dla źródeł bez parsera, żeby miały ten sam widok wyniku co reguły + model."""
+    prediction = predict_model(request)
+    if request.logs is not None:
+        lines, item_ids = request.logs, None
+    else:
+        item_ids = request.item_ids or [f"trace {index}" for index in range(1, len(request.feature_rows) + 1)]
+        lines = [",".join([item_id, *map(str, row)]) for item_id, row in zip(item_ids, request.feature_rows)]
+    result = build_model_analysis(prediction.dataset, lines, prediction, item_ids, request.data_scope,
+                                  inspect_messages=request.logs is not None)
+    try:
+        sqlite_repo.zapisz_analize(result.model_dump_json())
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
+    return result
+
+
 app.include_router(build_file_import_router(analyze_logs))
+
+
+@app.get("/results/{analysis_id}", response_class=HTMLResponse, include_in_schema=False)
+def results_page(analysis_id: UUID):
+    """Wspólna strona wyników; dane pobiera z /api/v1/analyses/{id}."""
+    return HTMLResponse(Path(__file__).with_name("results.html").read_text(encoding="utf-8"))
 
 
 @app.get("/api/v1/analyses/{analysis_id}", response_model=AnalysisResponse)
@@ -121,6 +188,8 @@ def generate_report(analysis_id: UUID, request: GenerateReportRequest):
         ) from error
     except (ValidationError, EmptyModelOutputError) as error:
         raise HTTPException(status_code=502, detail="Ollama zwróciła raport niezgodny ze schematem.") from error
+    except ContradictoryModelOutputError as error:
+        raise HTTPException(status_code=502, detail=f"Ollama zwróciła raport sprzeczny z metadanymi. Raportu nie zapisano. {error}") from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except sqlite3.Error as error:

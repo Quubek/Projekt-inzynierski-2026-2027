@@ -41,7 +41,9 @@ def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = 
             "related_incident_confirmed": False,
         }
     if finding:
-        context["finding"] = finding.model_dump(mode="json", exclude={"event_ids", "finding_id", "analysis_id"})
+        context["finding"] = finding.model_dump(mode="json", exclude={"event_ids", "source_lines", "finding_id", "analysis_id"})
+        context["finding"]["source_lines_preview"] = finding.source_lines[:10]
+        context["finding"]["omitted_source_lines"] = max(0, len(finding.source_lines) - 10)
     report = generuj_raport([events[event_id].model_dump(mode="json") for event_id in event_ids], context=context)
     report.analysis_id = analysis.analysis_id
     report.group_ids = group_ids or []

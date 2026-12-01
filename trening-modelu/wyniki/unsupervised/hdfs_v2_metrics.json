@@ -1,0 +1,17 @@
+{
+  "dataset": "HDFS_v2",
+  "task": "unsupervised line-level outlier detection",
+  "source": "HDFS_v2.zip: all .log members",
+  "source_rows_scanned_or_sampled": 71118073,
+  "training_sample_rows": 37123,
+  "sampling_method": "systematic every 1915th line across 31 log files",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 261,
+  "training_sample_outlier_rate": 0.007030681787571048,
+  "fit_seconds": 2.01,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from streamlit.testing.v1 import AppTest
 
 from log_analyzer.api.main import app as api_app
-from log_analyzer.contracts import MAX_LOG_LINES, AnalyzeRequest
+from log_analyzer.contracts import MAX_LOG_LINES, AnalyzeRequest, ModelCatalogResponse, ModelDetectionResponse
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.analysis import MAX_INPUT_BYTES, prepare_request
 from log_analyzer.dashboard.api_client import ReportsApi, ReportsApiError
@@ -85,6 +85,15 @@ def test_backend_parser_error_is_shown_to_user():
 def mock_analysis_api(monkeypatch):
     client = MagicMock()
     client.__enter__.return_value = client
+    client.models.return_value = ModelCatalogResponse(models=[{
+        "model_id": "ssh_outlier", "title": "SSH · Isolation Forest", "dataset": "SSH",
+        "task": "nienadzorowane wykrywanie odstających linii", "input_type": "raw_line",
+        "training_type": "unsupervised", "note": "Test.", "available": True,
+    }])
+    client.detect_model.return_value = ModelDetectionResponse(
+        model_id="ssh_outlier", title="SSH · Isolation Forest", confidence="high",
+        reason="Rozpoznano wpisy SSH.", input_type="raw_line",
+    )
     client.analyze.return_value = analyze(AnalyzeRequest.model_validate(sample()))
     monkeypatch.setattr(api_client, "ReportsApi", lambda url: client)
     return client
@@ -104,9 +113,15 @@ def test_analysis_form_sends_logs_and_shows_parsing_only(monkeypatch):
     page.text_area(key="analysis_text").set_value("\n".join(sample()["logs"]))
     page.button(key="submit_analysis").click().run()
     assert not page.exception
+    client.analyze.assert_not_called()
+    page.button(key="confirm_analysis").click().run()
+    assert not page.exception
     assert client.analyze.call_args.args[0].logs == sample()["logs"]
+    assert client.analyze.call_args.args[0].model_id == "ssh_outlier"
     assert len(page.dataframe) == 2
     assert any("nie rozstrzyga" in item.value for item in page.info)
+    link = page.get("link_button")[0].proto
+    assert link.url == f"http://localhost:8000/results/{client.analyze.return_value.analysis_id}"
     assert not page.get("download_button")
     client.report.assert_not_called()
     page.button(key="back_to_home").click().run()
@@ -130,9 +145,11 @@ def test_failed_new_request_clears_old_result(monkeypatch):
     page = analysis_page()
     page.text_area(key="analysis_text").set_value("\n".join(sample()["logs"]))
     page.button(key="submit_analysis").click().run()
+    page.button(key="confirm_analysis").click().run()
     assert page.dataframe
     client.analyze.side_effect = ReportsApiError("Nie można połączyć się z API.")
     page.button(key="submit_analysis").click().run()
+    page.button(key="confirm_analysis").click().run()
     assert not page.exception
     assert "połączyć" in page.error[0].value
     assert not page.dataframe
@@ -162,6 +179,7 @@ def test_saved_file_analysis_opens_from_link_once_and_new_input_replaces_it(monk
     client.analysis.assert_called_once()
     page.text_area(key="analysis_text").set_value("\n".join(sample()["logs"]))
     page.button(key="submit_analysis").click().run()
+    page.button(key="confirm_analysis").click().run()
     assert not page.exception and "analysis_id" not in page.query_params
     client.analyze.assert_called_once()
 
@@ -174,3 +192,17 @@ def test_invalid_import_link_does_not_call_api_or_show_old_result(monkeypatch):
     page.run()
     assert not page.exception and not page.dataframe and page.error
     client.analysis.assert_not_called()
+
+
+def test_legacy_isolation_forest_result_requires_reanalysis(monkeypatch):
+    client = mock_analysis_api(monkeypatch)
+    result = client.analyze.return_value
+    result.groups[0].model_version = "ssh_outlier"
+    result.groups[0].ml_score_type = "estimated_probability_from_margin"
+    result.groups[0].ml_prediction = "anomaly"
+    client.analysis.return_value = result
+    page = AppTest.from_file(str(APP), default_timeout=15)
+    page.query_params.update(view="analysis", analysis_id=result.analysis_id)
+    page.run()
+    assert not page.exception
+    assert any("starsza analiza" in warning.value for warning in page.warning)

@@ -1,69 +1,131 @@
 from collections import Counter
-import os
+from typing import Literal
 from uuid import uuid4
 from uuid import NAMESPACE_URL, uuid5
 
 from log_analyzer.contracts import AnalysisResponse, AnalyzeRequest, Finding
 from log_analyzer.parsing.parser import group_events, parse_logs
-from log_analyzer.detection.rules import evaluate_hdfs
-from log_analyzer.detection.model import (
-    MODEL_VERSION,
-    features_from_block,
-    model_is_available,
-    predict_features,
-)
+from log_analyzer.detection.rules import evaluate_hdfs, evaluate_ssh
+from log_analyzer.contracts import ModelPredictionRequest
+from log_analyzer.detection.model_inference import predict_with_model
+from log_analyzer.detection.model_registry import get_model_spec
+from log_analyzer.detection.model_selection import detect_model
 
 
-def _evaluate_model(events, groups, analysis_id: str):
-    model_path = os.getenv("DETECTION_MODEL_PATH")
-    if not model_path or not model_is_available(model_path):
-        return groups, [], "not_configured", "Model ML nie jest dostępny. Umieść zgodny artefakt w models/baseline.joblib."
-
+def _evaluate_model(events, groups, analysis_id: str, model_id: str, log_format: str,
+                    data_scope: Literal["unknown", "sample", "complete"]):
+    try:
+        spec = get_model_spec(model_id)
+    except ValueError as error:
+        return groups, [], "not_configured", str(error)
+    is_hdfs_model = spec["input_type"] in {"hdfs_logs", "hdfs_event_sequences"}
+    is_ssh_model = log_format == "ssh" and model_id == "ssh_outlier"
+    if log_format == "hdfs" and not is_hdfs_model:
+        return groups, [], "not_configured", "Wybrany model nie obsługuje grup BlockID. Wybierz model HDFS_v1."
+    if log_format == "ssh" and not is_ssh_model:
+        return groups, [], "not_configured", "Do analizy parserem SSH wybierz model SSH Isolation Forest."
+    try:
+        model_result = predict_with_model(ModelPredictionRequest(
+            model_id=model_id, logs=[event.raw for event in events], data_scope=data_scope))
+    except FileNotFoundError:
+        return groups, [], "not_configured", f"Brak artefaktu {spec['title']} w katalogu models/."
+    except (OSError, EOFError, ImportError, AttributeError) as error:
+        return groups, [], "not_configured", f"Nie można wczytać modelu {spec['title']}: {error}"
+    predictions = {item.item_id: item for item in model_result.predictions}
     events_by_id = {event.event_id: event for event in events}
+    prediction_by_event = {}
+    if is_ssh_model:
+        for item in model_result.predictions:
+            if not item.item_id.startswith("linia "):
+                continue
+            try:
+                source_index = int(item.item_id.removeprefix("linia ")) - 1
+            except ValueError:
+                continue
+            if 0 <= source_index < len(events):
+                prediction_by_event[events[source_index].event_id] = item
     scored_groups = []
     findings = []
     skipped = 0
+    experimental = is_hdfs_model and data_scope != "complete"
     for group in groups:
-        members = [events_by_id[event_id] for event_id in group.event_ids]
-        model_members = [event for event in members if event.block_ids and event.block_ids[0] == group.group_id]
-        features = features_from_block(group.group_id, members)
-        try:
-            prediction = predict_features(features, model_path)
-        except (OSError, ValueError, EOFError, ImportError, AttributeError):
+        if is_ssh_model:
+            group_events = [events_by_id[event_id] for event_id in group.event_ids if event_id in events_by_id]
+            group_predictions = [prediction_by_event.get(event.event_id) for event in group_events]
+            group_predictions = [item for item in group_predictions if item is not None]
+            prediction = next((item for item in group_predictions if item.label == "anomaly"),
+                              group_predictions[0] if group_predictions else None)
+        else:
+            group_events = []
+            group_predictions = []
+            prediction = predictions.get(group.group_id)
+        if prediction is None:
             skipped += 1
             scored_groups.append(group)
             continue
-
-        label = "anomaly" if prediction["is_anomaly"] else "normal"
+        label = prediction.label
+        group_score = (
+            prediction.score
+            if not is_ssh_model and prediction.score is not None and 0 <= prediction.score <= 1
+            else None
+        )
         scored_groups.append(group.model_copy(update={
-            "ml_prediction": label,
-            "ml_score": prediction["score"],
-            "model_version": prediction["model_version"],
+            "ml_prediction": "anomaly" if is_ssh_model and any(item.label == "anomaly" for item in group_predictions) else label,
+            "ml_score": group_score,
+            "ml_outlier_score": prediction.score if prediction.score_type == "outlier_score" else None,
+            "ml_priority": prediction.priority,
+            "ml_score_type": prediction.score_type,
+            "model_version": model_id,
+            "ml_evaluation_mode": "experimental" if experimental else "standard",
         }))
-        if prediction["is_anomaly"]:
+        if (any(item.label == "anomaly" for item in group_predictions) if is_ssh_model else label == "anomaly"):
+            if is_ssh_model:
+                model_members = [
+                    event for event in group_events
+                    if prediction_by_event.get(event.event_id)
+                    and prediction_by_event[event.event_id].label == "anomaly"
+                ]
+            else:
+                if prediction.source_lines is not None:
+                    model_members = [events[index - 1] for index in prediction.source_lines if 1 <= index <= len(events)]
+                else:
+                    model_members = [
+                        events_by_id[event_id] for event_id in group.event_ids if event_id in events_by_id
+                        and events_by_id[event_id].block_ids
+                        and events_by_id[event_id].block_ids[0] == group.group_id
+                    ]
+            details = {"host": group.group_id} if is_ssh_model else {"group_id": group.group_id}
             findings.append(Finding(
-                finding_id=str(uuid5(NAMESPACE_URL, f"{analysis_id}:ml:{group.group_id}:{MODEL_VERSION}")),
+                finding_id=str(uuid5(NAMESPACE_URL, f"{analysis_id}:ml:{group.group_id}:{model_id}")),
                 analysis_id=analysis_id,
                 rule_ids=[],
-                title="Predykcja modelu: anomalia w grupie HDFS",
+                title=("Predykcja modelu: odstające wpisy SSH" if is_ssh_model else
+                       "Eksperymentalna predykcja modelu: anomalia w grupie HDFS" if experimental else
+                       "Predykcja modelu: anomalia w grupie HDFS"),
                 reason=(
-                    f"Model {prediction['model_version']} ocenił grupę BlockID "
-                    f"{group.group_id} jako anomalię (wynik {prediction['score']:.3f}). "
-                    "To wynik klasyfikatora, który wymaga weryfikacji na logach źródłowych."
+                    f"Model {model_id} wskazał {len(model_members)} odstających wpisów SSH dla hosta {group.group_id}. Score Isolation Forest nie jest prawdopodobieństwem."
+                    if is_ssh_model else
+                    f"Model {model_id} ocenił grupę BlockID {group.group_id} jako anomalię"
+                    + (f" (wynik {prediction.score:.3f}). " if prediction.score is not None else ". ")
+                    + ("Wynik eksperymentalny: kompletność sekwencji nie jest potwierdzona. " if experimental else "")
+                    + "To wynik klasyfikatora, który wymaga weryfikacji na logach źródłowych."
                 ),
                 source="ml",
                 event_ids=[event.event_id for event in model_members],
-                score=prediction["score"],
-                model_version=prediction["model_version"],
-                details={"group_id": group.group_id},
+                priority=prediction.priority or "medium",
+                score=group_score,
+                model_version=model_id,
+                details={**details, "score_type": prediction.score_type,
+                         "evaluation_mode": "experimental" if experimental else "standard",
+                         **({"score": str(round(prediction.score, 5))} if prediction.score is not None else {})},
             ))
 
     if skipped:
         return scored_groups, findings, "partial", (
-            f"Model nie ocenił {skipped} grup. Sprawdź dostępność i zgodność artefaktu "
-            "oraz obecność cech rozpoznawanych przez jego słownik."
+            f"Model {model_id} ocenił {len(groups) - skipped} z {len(groups)} grup. "
+            + " ".join(model_result.warnings)
         )
-    return scored_groups, findings, "completed", None
+    return scored_groups, findings, model_result.detection_status, " ".join(model_result.warnings) or None
 
 
 def analyze(request: AnalyzeRequest) -> AnalysisResponse:
@@ -85,16 +147,43 @@ def analyze(request: AnalyzeRequest) -> AnalysisResponse:
     missing_hosts = sum(event.host is None for event in events)
     if missing_hosts:
         warnings.append(f"Nie ustalono hosta źródłowego dla {missing_hosts} wpisów. Adresy w treści opisują uczestniczące węzły i nie zastępują hosta źródłowego.")
-    findings = []
+    model_id = request.model_id
+    auto_detection = None
+    if model_id == "auto":
+        auto_detection = detect_model(request.logs[:100], request.log_format)
+        model_id = auto_detection["model_id"] or ""
+    try:
+        model_title = get_model_spec(model_id)["title"] if model_id else None
+    except ValueError:
+        model_title = None
+    findings = evaluate_hdfs(events, analysis_id) if request.log_format == "hdfs" else evaluate_ssh(events, analysis_id)
+    rule_matched_event_ids = {
+        event_id for finding in findings if finding.source == "rules" for event_id in finding.event_ids
+    }
+    unmatched_events = [event for event in events if event.event_id not in rule_matched_event_ids]
     detection_status = "not_configured"
-    if request.log_format == "hdfs":
-        findings = evaluate_hdfs(events, analysis_id)
-        groups, model_findings, detection_status, model_warning = _evaluate_model(
-            events, groups, analysis_id
+    model_events = events if request.log_format == "hdfs" else unmatched_events
+    if model_id and model_events:
+        model_event_ids = {event.event_id for event in model_events}
+        model_groups = [group for group in groups if model_event_ids.intersection(group.event_ids)]
+        model_groups, model_findings, detection_status, model_warning = _evaluate_model(
+            model_events, model_groups, analysis_id, model_id, request.log_format, request.data_scope
         )
+        model_groups_by_id = {group.group_id: group for group in model_groups}
+        groups = [model_groups_by_id.get(group.group_id, group) for group in groups]
         findings.extend(model_findings)
         if model_warning:
             warnings.append(model_warning)
+        if request.log_format == "ssh" and len(unmatched_events) < len(events):
+            warnings.append(
+                f"Model otrzymał {len(unmatched_events)} z {len(events)} wpisów, które nie zostały objęte regułami. "
+                "Grupy hosta mogą być niepełne po odfiltrowaniu wpisów dopasowanych do reguł."
+            )
+    elif model_id and not unmatched_events:
+        warnings.append("Wszystkie wpisy zostały objęte regułami; model ML nie był uruchamiany.")
+    elif not model_id and auto_detection:
+        warnings.append(auto_detection["reason"])
+    if request.log_format == "hdfs":
         without_block = sum(not event.block_ids for event in events)
         if without_block:
             warnings.append(f"W {without_block} wpisach nie znaleziono BlockID. Są widoczne w zdarzeniach, ale nie tworzą grup HDFS.")
@@ -107,12 +196,33 @@ def analyze(request: AnalyzeRequest) -> AnalysisResponse:
         if findings:
             warnings.append("Wskazania reguł i predykcje ML są sygnałami do sprawdzenia. Progi reguł są demonstracyjne, a wynik nie potwierdza awarii ani ataku.")
     else:
-        warnings.append("SSH: grupowanie po hoście jest demonstracyjne. Reguły HDFS nie są stosowane do logów SSH, a model ML nie jest podłączony.")
+        auth_events = [event for event in events if event.event_type.startswith("login_")]
+        timed_auth_count = sum(
+            event.event_type.startswith("login_")
+            and (event.timestamp is not None or event.timestamp_local is not None)
+            and event.time_issue in (None, "missing_timezone")
+            for event in events
+        )
+        if auth_events and timed_auth_count < len(auth_events):
+            missing_year_count = sum(event.time_issue == "missing_year" for event in auth_events)
+            if timed_auth_count == 0 and missing_year_count == len(auth_events):
+                warnings.append("Nie uruchomiono czasowych reguł korelacji SSH: wpisom brakuje roku. Podaj rok źródła, aby sprawdzić okna czasowe.")
+            else:
+                warnings.append(f"Czasowe reguły SSH mogły pominąć {len(auth_events) - timed_auth_count} wpisów bez jednoznacznego czasu.")
+        warnings.append("SSH: grupowanie po hoście jest demonstracyjne. Reguły wskazują wzorce do sprawdzenia, a nie potwierdzone włamanie.")
+    event_lines = {event.event_id: event.source_line for event in events}
+    findings = [finding.model_copy(update={
+        "source_lines": list(dict.fromkeys(
+            event_lines[event_id] for event_id in finding.event_ids
+            if event_id in event_lines and event_lines[event_id] is not None
+        )),
+    }) for finding in findings]
     return AnalysisResponse(
         analysis_id=analysis_id, log_format=request.log_format, events=events,
         detection_status=detection_status,
         groups=groups, warnings=warnings, findings=findings,
-        rules_status="completed" if request.log_format == "hdfs" else "unsupported",
+        rules_status="completed",
         source_timezone=request.source_timezone, source_year=request.source_year, data_scope=request.data_scope,
+        selected_model_id=model_id or None, selected_model_title=model_title,
         diagnostics=["Identyfikatory Drain3 są lokalne dla paczki. Nie są identyfikatorami cech modelu HD."],
     )

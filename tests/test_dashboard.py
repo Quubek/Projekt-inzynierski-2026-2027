@@ -7,7 +7,7 @@ import pytest
 import streamlit
 from streamlit.testing.v1 import AppTest
 
-from log_analyzer.contracts import EvaluationResults, ReportHistory
+from log_analyzer.contracts import EvaluationResults, ModelCatalogResponse, ReportHistory
 from log_analyzer.dashboard import api_client
 from test_report_history import make_report
 
@@ -32,6 +32,7 @@ def mock_api(monkeypatch, *, empty=False, error=False):
     api.history.return_value = history
     api.report.return_value = report
     api.evaluation.return_value = EvaluationResults()
+    api.models.return_value = ModelCatalogResponse(models=[])
     if error:
         api.history.side_effect = api_client.ReportsApiError("Nie można połączyć się z API.")
     monkeypatch.setattr(api_client, "ReportsApi", lambda url: api)
@@ -171,7 +172,7 @@ def test_evaluation_shows_missing_results(monkeypatch, view):
     app = AppTest.from_file(str(APP)).run(timeout=15)
     app.button(key=f"tile_{view}").click().run()
     assert not app.exception
-    assert "Brak zapisanych wyników" in app.info[0].value
+    assert "Nie ma osobnych wyników" in app.info[0].value
     assert not app.dataframe
     api.history.assert_not_called()
 

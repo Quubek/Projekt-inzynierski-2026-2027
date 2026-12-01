@@ -28,7 +28,11 @@ def prepare_report_input(events: list[dict], context: dict | None = None) -> Pre
         "czas_zrodlowy": event.get("timestamp_local") or event.get("timestamp_raw"),
     } for event in events]
     payload = {"mode": "full", "total_events": len(events), "omitted_events": 0,
-               "context": context or {}, "events": minimal}
+               "metadata_note": "Puste pola czasu lub hosta oznaczają brak wyodrębnienia, nie dowód braku w surowym logu.",
+               "context": context or {}, "events": minimal, "time_facts": {
+                   "events_with_source_time": sum(bool(event.get("timestamp_local") or event.get("timestamp_raw") or event.get("timestamp")) for event in events),
+                   "events_with_utc": sum(bool(event.get("timestamp")) for event in events),
+               }}
     if len(events) <= MAX_REPORT_EVENTS and _size(payload) <= MAX_REPORT_INPUT_BYTES:
         return PreparedReportInput(payload, [event["event_id"] for event in events], "full")
 

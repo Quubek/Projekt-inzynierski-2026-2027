@@ -1,4 +1,4 @@
-"""Prezentacja zapisanych wyników detekcji z oznaczeniem pochodzenia danych."""
+"""Prezentacja wyników eksperymentów i dostępnych modeli projektu."""
 
 import os
 
@@ -6,6 +6,7 @@ import streamlit as st
 
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
+from log_analyzer.dashboard.models import render_model_catalog
 
 
 def render_evaluation() -> None:
@@ -17,10 +18,11 @@ def render_evaluation() -> None:
             results = api.evaluation()
     except ReportsApiError as error:
         st.error(str(error))
+        render_model_catalog()
         return
     if not results.experiments:
-        st.info("Brak zapisanych wyników eksperymentów.")
-        st.caption("Wyniki pojawią się po udostępnieniu pliku z metrykami przez HD.")
+        st.info("Nie ma osobnych wyników eksperymentów. Poniżej znajduje się katalog dostępnych modeli.")
+        render_model_catalog()
         return
     selected = st.selectbox(
         "Eksperyment", range(len(results.experiments)),
@@ -83,3 +85,4 @@ def render_evaluation() -> None:
             for label, values in metrics.per_class.items()
         ], hide_index=True, width="stretch")
     st.caption("Widok odczytuje zapisane wyniki. Nie uruchamia treningu ani oceny zbioru testowego.")
+    render_model_catalog()

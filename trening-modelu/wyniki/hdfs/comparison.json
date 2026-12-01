@@ -1,0 +1,62 @@
+{
+  "dataset": "Loghub HDFS_v1",
+  "seed": 42,
+  "split": "stratified 80/20 by BlockId",
+  "models": [
+    {
+      "model": "hdfs_tfidf_logreg",
+      "precision": 0.9489853438556933,
+      "recall": 0.9997030878859857,
+      "f1": 0.9736842105263158,
+      "roc_auc": 0.9999827615717405,
+      "average_precision": 0.9994198695573432,
+      "confusion_matrix_labels_normal_anomaly": [
+        [
+          111464,
+          181
+        ],
+        [
+          1,
+          3367
+        ]
+      ]
+    },
+    {
+      "model": "hdfs_count_logreg",
+      "precision": 0.9767846778874056,
+      "recall": 0.9994061757719715,
+      "f1": 0.9879659524508365,
+      "roc_auc": 0.9999589942416947,
+      "average_precision": 0.9977159539054399,
+      "confusion_matrix_labels_normal_anomaly": [
+        [
+          111565,
+          80
+        ],
+        [
+          2,
+          3366
+        ]
+      ]
+    },
+    {
+      "model": "hdfs_tfidf_linearsvc",
+      "precision": 0.9748118123914302,
+      "recall": 0.9997030878859857,
+      "f1": 0.9871005570214013,
+      "roc_auc": 0.9999666055316793,
+      "average_precision": 0.9985051016357525,
+      "confusion_matrix_labels_normal_anomaly": [
+        [
+          111558,
+          87
+        ],
+        [
+          1,
+          3367
+        ]
+      ]
+    }
+  ],
+  "note": "Jedna walidacja hold-out; wyniki nie zast\u0119puj\u0105 powt\u00f3rzonych podzia\u0142\u00f3w ani testu na innym zbiorze."
+}

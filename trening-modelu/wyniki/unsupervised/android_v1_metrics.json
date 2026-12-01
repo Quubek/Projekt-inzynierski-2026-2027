@@ -1,0 +1,17 @@
+{
+  "dataset": "Android_v1",
+  "task": "unsupervised line-level outlier detection",
+  "source": "Android_v1.zip:Android.log",
+  "source_rows_scanned_or_sampled": 1555005,
+  "training_sample_rows": 60000,
+  "sampling_method": "reservoir sample, up to 60,000 lines",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 54,
+  "training_sample_outlier_rate": 0.0009,
+  "fit_seconds": 2.44,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

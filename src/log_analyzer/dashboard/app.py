@@ -113,6 +113,8 @@ def render_report(report: RaportZdarzen) -> None:
     if report.llm_input_mode == "aggregated":
         st.info(f"LLM otrzymał agregaty wszystkich {report.liczba_zdarzen} zdarzeń i {len(report.llm_event_ids)} przykładów. "
                 f"Pozostałych {report.llm_omitted_events} wpisów nie przekazano w oryginalnej postaci. Pełne logi zachowano w źródłach raportu.")
+    for note in report.uwagi_weryfikacji:
+        st.warning(note)
     summary, sources, metadata = st.tabs(["Podsumowanie", "Zdarzenia źródłowe", "Dane raportu"])
     with summary:
         if isinstance(report.tresc, UstrukturyzowanaTrescRaportu):
@@ -152,7 +154,7 @@ def render_report(report: RaportZdarzen) -> None:
         if report.hosts:
             st.text("Hosty źródłowe: " + ", ".join(report.hosts))
         if report.liczba_zdarzen_bez_hosta:
-            st.text(f"Zdarzenia bez hosta: {report.liczba_zdarzen_bez_hosta}")
+            st.text(f"Zdarzenia bez hosta wyodrębnionego do metadanych: {report.liczba_zdarzen_bez_hosta}")
         st.text(f"Utworzono raport: {format_time(report.created_at)}")
         st.text(f"Liczba zdarzeń: {report.liczba_zdarzen}")
         if report.prompt_version:
@@ -192,13 +194,13 @@ def render_home() -> None:
     st.write("")
     cards = [
         ("analysis", "Analiza logów",
-         "Przesyłanie logów, filtry zdarzeń, grupy i reguły HDFS."),
+         "Przesyłanie logów, analiza reguł oraz uruchamianie modeli."),
         ("findings", "Wykrycia i anomalie",
          "Sygnały do sprawdzenia, uzasadnienia reguł i zdarzenia źródłowe."),
         ("history", "Historia raportów",
          "Wyszukiwanie zapisanych raportów, szczegóły i pobieranie JSON."),
         ("evaluation", "Ocena modeli",
-         "Metryki eksperymentów i porównanie metod wykrywania anomalii."),
+         "Dostępne modele, obsługiwane wejścia i zapisane metryki."),
     ]
     tiles, legend = st.columns([2, 1], gap="large")
     with tiles:

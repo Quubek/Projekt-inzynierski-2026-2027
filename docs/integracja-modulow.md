@@ -2,11 +2,13 @@
 
 ## Działająca ścieżka API i raportowania
 
-1. Dashboard wysyła logi do `POST /api/v1/analyze`.
-   Dla pliku przeglądarka wysyła surową treść do `POST /api/v1/analyze/file`:
-   odbiór fragmentami, do 2 GiB, maksymalnie 10 000 niepustych wpisów.
-   Import nie przechodzi przez pamięć `st.file_uploader`; oba wejścia tworzą `AnalyzeRequest`.
-2. Parser JB normalizuje wpisy, wydobywa szablony Drain3 i tworzy grupy.
+1. Dashboard wysyła logi tekstowe do `POST /api/v1/analyze`. Przy imporcie pliku
+   przeglądarka wysyła surową treść do `POST /api/v1/analyze/file`: odbiór
+   fragmentami, do 2 GiB i maksymalnie 10 000 wpisów. Formularz pobiera formaty
+   i modele z katalogu API. HDFS/SSH tworzą `AnalyzeRequest`; pozostałe formaty
+   są predykowane przez wybrany model. TraceBench przyjmuje CSV do 10 MB i 100 wierszy.
+2. Parser JB normalizuje wpisy HDFS/SSH, wydobywa szablony Drain3 i tworzy grupy.
+   Dla pozostałych formatów API tworzy zdarzenia z oryginalnych wierszy i wyników modelu.
 3. API zapisuje wynik w tabeli `analizy` w `runtime/raporty.sqlite3`.
 4. Użytkownik wybiera jedną lub kilka grup albo wskazanie reguły/modelu i uruchamia raport przez
    `POST /api/v1/analyses/{analysis_id}/reports`, wysyłając `group_ids` albo `finding_id`.
@@ -20,14 +22,40 @@ Raport zawiera `analysis_id`, `group_ids` i `generation_mode: "manual"`.
 Przy jednej grupie zachowuje również `group_id`. Źródła wspólnych raportów są
 deduplikowane po identyfikatorze wpisu i zachowują kolejność analizy.
 Identyfikatory, host i czas pochodzą z danych, a nie z decyzji LLM.
-Brak czasu lub hosta pozostaje brakiem danych. Pojedyncza grupa SSH dotyczy jednego hosta,
+Brak wyodrębnionego czasu lub hosta nie dowodzi ich braku w surowym logu. Pojedyncza grupa SSH dotyczy jednego hosta,
 a parser HDFS nie wyznacza hosta. Wspólny raport może zawierać kilka hostów:
 zachowuje ich nazwy w `hosts`, liczbę wpisów bez hosta w `liczba_zdarzen_bez_hosta`,
 a pojedyncze `host` jest ustawiane wyłącznie, gdy wszystkie wpisy dotyczą tej samej wartości.
 
-Bez artefaktu `models/baseline.joblib` detekcja ML ma status `not_configured`.
-Po dodaniu zgodnego modelu API zapisuje wyniki ML obok reguł HDFS w `findings`.
-Reguły mają osobny `rules_status`.
+W analizie HDFS i SSH reguły są sprawdzane przed modelem. W SSH model dostaje
+tylko wpisy nieobjęte regułami; w HDFS model dostaje wszystkie dostępne wpisy,
+również objęte regułami, aby nie usuwać elementów sekwencji bloku.
+Automatyczny dobór wskazuje HDFS_v1 Count + Logistic Regression albo SSH
+Isolation Forest. Można ręcznie wybrać inny dostępny model HDFS_v1.
+Wskazanie reguły i modelu może dotyczyć tych samych wpisów.
+Dla `data_scope` równego `sample` lub `unknown` predykcje i wykrycia ML HDFS
+są oznaczone jako eksperymentalne; także brak wskazania może być mylący.
+`complete` jest deklaracją użytkownika, nie dowodem kompletności każdego bloku.
+Bezpośredni endpoint predykcji przyjmuje `data_scope` i zwraca `evaluation_mode`;
+w analizie odpowiada mu `ml_evaluation_mode` grupy i `evaluation_mode` w szczegółach wykrycia.
+
+Pozostałe artefakty są dostępne przez katalog `GET /api/v1/models` i endpoint
+`POST /api/v1/model-predictions`, wywoływany z tego samego formularza analizy.
+`POST /api/v1/models/detect` sugeruje model na podstawie próbki; dashboard
+informuje o wyborze i wymaga potwierdzenia przed analizą. Dla źródeł bez aktywnego parsera reguł wszystkie wpisy trafiają do wybranego modelu.
+Analiza surowych linii dodatkowo tworzy niezależny od ML sygnał `LOG-001` dla
+słów `error`, `fatal`, `exception`, `fail`, `failed`, `failure`, `critical` i `denied`
+(całe słowa, bez rozróżniania wielkości liter). Jedno zbiorcze wskazanie
+zachowuje wszystkie numery i identyfikatory dopasowanych linii; nie oznacza, że
+tworzą one jeden incydent. Prosty sygnał może obejmować poprawne wpisy oraz
+pomijać błędy i nie zmienia predykcji ani progów ML. Jest dostępny w analizie
+model-only i imporcie, nie w samym `POST /api/v1/model-predictions` ani dla
+liczników TraceBench. Wejścia
+zależą od modelu: pojedyncze linie, logi jednej aplikacji Hadoop, grupy BlockID
+albo wiersze cech TraceBench.
+W analizie model-only aplikacja wyodrębnia rozpoznany nagłówek czasu dla
+Android v1/v2, Windows, Linux i Apache oraz hosta z nagłówka syslog Linux.
+Nie zgaduje roku ani strefy i nie przelicza tych czasów na UTC.
 Utworzenie raportu nie oznacza wykrycia anomalii.
 `reporting_status: "not_run"` opisuje etap automatycznego pipeline'u analizy;
 raport jest obecnie uruchamiany osobnym żądaniem użytkownika.
@@ -36,11 +64,20 @@ Przeglądanie raportów działa bez Ollamy. Błąd Ollamy nie usuwa zapisanej an
 Wejście LLM ograniczono do 20 oryginalnych przykładów i 6000 bajtów JSON.
 Przy większej liczbie danych generator tworzy agregaty wszystkich zdarzeń oraz dobiera
 przykłady, jawnie zapisując `llm_input_mode`, `llm_event_ids` i `llm_omitted_events`.
-Pełne oryginalne logi są w raporcie i bazie. LLM generuje obserwację, powód wskazania,
-listę ograniczeń i listę zaleceń, walidowane przez `OpisRaportu`;
-listę źródeł tworzy Python. Pojedynczy wpis, który nie mieści się w wejściu, nie jest przycinany.
+Pełne oryginalne logi są w raporcie i bazie. LLM generuje obserwację,
+listę ograniczeń i listę zaleceń. Powód wskazania tworzy kod: na podstawie
+zapisanego uzasadnienia wykrycia lub informacji o ręcznym wyborze bez przekazanego
+wyniku detekcji. Listę źródeł również tworzy Python.
+Pojedynczy wpis, który nie mieści się w wejściu, nie jest przycinany.
+Raport zawiera też `uwagi_weryfikacji`, tworzone na podstawie danych przez kod,
+m.in. liczbę zdarzeń z czasem źródłowym i UTC oraz znaczenie ręcznego wyboru.
+Nie są one walidacją wszystkich twierdzeń LLM; opis należy porównać ze źródłami.
+Generator sprawdza również wybrane tekstowe sprzeczności z wyodrębnionymi
+metadanymi czasu i hosta. Po ich wykryciu ponawia generowanie jeden raz;
+jeśli sprzeczność pozostaje, zwraca błąd i nie zapisuje raportu. Ta kontrola
+nie rozpoznaje wszystkich możliwych sformułowań ani innych halucynacji.
 
-Wersja prompta `log-report-v3` zachowuje cztery sekcje i dodaje zasady ręcznego wyboru grup:
+Wersja prompta `log-report-v4` zachowuje cztery sekcje i zasady ręcznego wyboru grup:
 wybór nie dowodzi jednego incydentu ani związku przyczynowego. Kontekst LLM obejmuje
 liczbę grup i podgląd do 10 identyfikatorów, aby metadane nie wyparły źródeł.
 Pełna lista grup pozostaje w zapisanym raporcie.
@@ -66,12 +103,35 @@ Reguły są w `src/log_analyzer/detection/rules.py`. To demonstracyjne warunki d
   Wyjątki objęte serią nie tworzą dodatkowego, powielonego wskazania HDFS-001.
 - `HDFS-003`: pojedyncze żądanie usunięcia co najmniej 50 różnych bloków.
   Jedno polecenie tworzy jedno wskazanie, niezależnie od liczby BlockID.
+- `HDFS-006`: jawny komunikat o uszkodzeniu/checksum/nieudanej weryfikacji bloku.
+- `HDFS-007`: co najmniej 3 komunikaty o błędzie tej samej operacji BlockID
+  w dostarczonej paczce.
+- `HDFS-008`: jawny wyjątek, timeout lub błąd transferu/replikacji bloku.
+- `SSH-001`: co najmniej 5 nieudanych uwierzytelnień z jednego źródła
+  w oknie 300 sekund.
+- `SSH-002`: próby z jednego źródła do co najmniej 5 różnych kont w oknie
+  300 sekund.
+- `SSH-003`: co najmniej 3 próby dla nieistniejących użytkowników z jednego
+  źródła w oknie 300 sekund.
+- `SSH-004`: udane logowanie po co najmniej 3 nieudanych próbach tego samego
+  konta i źródła w oknie 300 sekund.
+- `SSH-006`: próba uwierzytelnienia konta `root`.
+
+Zliczanie SSH scala identyczne linie oraz potencjalną parę `Invalid user` /
+`Failed ... invalid user` dla tego samego hosta, PID, użytkownika, źródła i czasu.
+Różne PID lub porty nie są scalane. Przy niejednoznacznych portach para nie jest
+scalana; identyczne linie mogą jednak oznaczać również odrębne, nierozróżnialne
+próby, a sparowane komunikaty nie muszą oznaczać tej samej próby. Liczba nie
+jest gwarantowaną liczbą sesji.
 
 Priorytety są wstępne (niski dla HDFS-001/003, średni dla serii HDFS-002).
 Żadne wskazanie nie jest potwierdzeniem ataku lub awarii. Zwykłe `Deleting block`
 i `PacketResponder ... terminating` nie uruchamiają tych reguł.
-Reguły nie są stosowane do SSH. Kompletność sekwencji jest nieznana, o ile nie zadeklarowano inaczej;
-ta wersja nie ocenia brakujących zakończeń operacji.
+Reguły HDFS i SSH są demonstracyjne i wymagają walidacji na odpowiednich
+danych. Czasowe reguły SSH potrzebują roku dla wpisów syslog bez roku; bez niego
+analiza zgłasza pominięcie tych korelacji. Kompletność sekwencji jest nieznana,
+o ile nie zadeklarowano inaczej; reguły nie oceniają brakujących zakończeń
+operacji HDFS.
 
 Parser zachowuje czas lokalny w `timestamp_local`. `timestamp` zawiera UTC tylko po
 odczytaniu jawnej strefy z logu lub zastosowaniu zadeklarowanej strefy źródła.
@@ -109,32 +169,16 @@ Lokalnie domyślny adres to `http://localhost:11434`; można go zmienić przez `
 
 ## Wyniki HD w dashboardzie
 
-Baseline HD `scripts/train.py` zapisuje wyniki do `reports/training_metrics_*.json`;
-API odczytuje najnowszy plik z tego katalogu albo wskazany `EVALUATION_RESULTS_PATH`.
+API odczytuje najnowszy plik `reports/training_metrics_*.json`, plik
+`runtime/evaluation/results.json` albo plik wskazany przez `EVALUATION_RESULTS_PATH`.
 Macierz pomyłek ma kolejność klas `[0, 1]`: 0 — normalne, 1 — anomalie;
 wiersze oznaczają klasy rzeczywiste, kolumny przewidziane.
 Dashboard pokazuje Precision, Recall, F1, Accuracy, ROC AUC i AP, jeśli są
 dostępne, oraz metryki klas wyliczone z macierzy. Główny zestaw dotyczy klasy 1.
-Instrukcja uruchomienia baseline'u:
-[scripts/README.md](../scripts/README.md).
-
-Przed treningiem na przygotowanych danych syntetycznych HD ustawia:
-
-```powershell
-$env:DATA_SOURCE = "synthetic"
-$env:DATASET_NAME = "synthetic-demo"
-python scripts/train.py --model-out artifacts/demo-baseline.joblib
-```
-
-Na Ubuntu odpowiednikiem jest:
-
-```bash
-DATA_SOURCE=synthetic DATASET_NAME=synthetic-demo python scripts/train.py --model-out artifacts/demo-baseline.joblib
-```
-
-Dla rzeczywistego eksperymentu na Loghub ustaw `DATA_SOURCE=loghub` i dokładną nazwę
-zbioru w `DATASET_NAME`. Brak ustawienia daje `unknown`, widoczne jako ostrzeżenie.
-Sama etykieta źródła nie jest automatycznie weryfikowana — opisuje ją autor eksperymentu.
+Pole `data_source` pliku wyników (`synthetic` albo `loghub`) wskazuje pochodzenie
+danych; brak wartości daje `unknown`, widoczne jako ostrzeżenie. Etykieta nie jest
+automatycznie weryfikowana — opisuje ją autor eksperymentu. Trening modeli opisuje
+[trening-modelu/README.md](../trening-modelu/README.md).
 
 Dashboard odczytuje zapisane wyniki, nie uruchamia treningu ani oceny.
 W Compose katalog `reports/` jest montowany do API. Można też wskazać konkretny
@@ -144,41 +188,37 @@ Obsługiwany jest płaski JSON eksportowany przez trening Colaba oraz format
 zbiorczy z polem `experiments`. W wynikach Colaba dashboard pokazuje wyłącznie
 metryki testowe dostępne w pliku. Porównuj modele oceniane na tym samym podziale.
 
-## Artefakt i wejście detektora ML
+## Katalog dostępnych modeli
 
-`scripts/prepare_hdfs_features.py` tworzy treningowe cechy z surowego HDFS.log i
-etykiet BlockID, a API liczy te same cechy z grupy zdarzeń. Model musi być
-wytrenowany na tej reprezentacji; identyfikatory Drain3 nie są używane jako
-cechy.
+API udostępnia katalog pod `GET /api/v1/models`. Zawiera modele, których
+artefakty znajdują się w `models/`, ich typ wejścia, opis i dostępne metryki z
+`reports/model_metrics/`. Widok **Ocena modeli** pokazuje tylko dostępne modele.
+Modele HDFS_v1 klasyfikują grupy BlockID po mapowaniu wpisów na szablony E1–E29;
+pozostałe modele przyjmują wejścia opisane w katalogu.
 
-Wymagany artefakt to `models/baseline.joblib`, pipeline TF-IDF + LogisticRegression
-z klasami `[0, 1]`. Skopiowanie go do
-repozytorium aktywuje ocenę grup HDFS w API i dashboardzie. Wyniki są osobnymi
-wskazaniami `source=ml`; grupa bez znanych cech jest pomijana i oznaczana jako
-częściowo oceniona. Score `predict_proba` to wynik klasyfikatora, a nie
-zweryfikowana pewność diagnozy. Opis nazw plików i kontraktu jest w
+Wynik zapisanej analizy zawiera identyfikator i nazwę wybranego modelu.
+Predykcja HDFS ma status `partial`, także gdy nie rozpoznano części szablonów
+lub BlockID, nawet jeśli pozostała część grupy została oceniona. Numery źródłowe
+predykcji i wykrycia ML wskazują wpisy rzeczywiście użyte do utworzenia cech.
+Wiersze TraceBench wymagają skończonych wartości oraz, o ile podano TaskID,
+niepustych, unikalnych identyfikatorów; bez TaskID API nadaje identyfikatory
+`trace 1`, `trace 2` itd. Dopasowanie modelu do źródła należy potwierdzić:
+rozpoznany format Apache dotyczy logu błędów użytego w treningu, nie dowolnego
+logu dostępu.
+
+Starsze analizy Isolation Forest mogły mieć odwrócone etykiety i błędny typ
+score. Nie są automatycznie przepisywane: należy ponowić analizę źródeł.
+
+W analizie HDFS i SSH reguły są uruchamiane przed modelem. Model dostaje tylko
+wpisy bez dopasowania do reguły. Dla źródeł bez aktywnych reguł parsera analiza
+korzysta bezpośrednio z dopasowanego modelu. Artefakty i ograniczenia opisano w
 [models/README.md](../models/README.md).
-
-Model należy trenować na etykietowanym HDFS_v1. Nie używaj wyniku reguł HDFS
-jako etykiet. Predykcje ML pozostają niedostępne, jeśli zgodny artefakt nie
-znajduje się pod skonfigurowaną ścieżką.
 
 ## Weryfikacja
 
-Po scaleniu wersji HD i JF testy integracyjne sprawdzają również: wczytanie
-testowego pipeline'u TF-IDF, predykcję grup HDFS, zapis wskazania `source=ml`,
-generowanie raportu w schemacie 2 i odczyt z historii. Odpowiedź Ollamy jest
-kontrolowana, model jest małym artefaktem utworzonym w katalogu testowym.
-Osobny test odczytuje dostarczony plik metryk HD i sprawdza widok testowego F1
-oraz macierz pomyłek. Testy nie odtwarzają treningu HD ani oceny zbioru testowego.
-Dołączony `models/baseline.joblib` jest również wczytywany i sprawdzany przez API
-na przykładach HDFS. Zależności modelu przypięto w `requirements-api.txt`.
-
-Próba funkcjonalna na `HDFS_2k.log` z dołączonym modelem dała 2000 zdarzeń,
-2200 grup, 1994 grupy z predykcją i 206 nieocenionych. Status `partial` wynika
-z pominięcia grup bez zgodnych cech, m.in. wtórnych BlockID w wieloblokowych
-poleceniach. Próbka zawiera niepełne sekwencje; liczba wskazań nie jest miarą
-skuteczności i nie powinna być porównywana wprost z F1 pełnego zbioru HD.
+Artefakty są wczytywane na żądanie podczas predykcji. Ich metryki treningowe są
+wyświetlane oddzielnie od wyniku bieżącej analizy; brak metryk dla modelu
+nienadzorowanego nie oznacza braku samego modelu.
 
 Wskazanie ML zapisuje `details.group_id` i identyfikatory wpisów rzeczywiście
 użytych do predykcji. Wpis wymieniający kilka bloków pozostaje widoczny

@@ -1,0 +1,55 @@
+{
+  "dataset": "Loghub HDFS_v1",
+  "target_unit": "BlockId",
+  "features": "ordered event-ID sequence from preprocessed/Event_traces.csv",
+  "model": "hdfs_count_logreg",
+  "seed": 42,
+  "split": "stratified 80/20 by BlockId",
+  "n_train": 460048,
+  "n_test": 115013,
+  "n_features": 250,
+  "accuracy": 0.9992870371175432,
+  "precision": 0.9767846778874056,
+  "recall": 0.9994061757719715,
+  "f1": 0.9879659524508365,
+  "roc_auc": 0.9999589942416947,
+  "average_precision": 0.9977159539054399,
+  "confusion_matrix_labels_normal_anomaly": [
+    [
+      111565,
+      80
+    ],
+    [
+      2,
+      3366
+    ]
+  ],
+  "classification_report": {
+    "Normal": {
+      "precision": 0.9999820735522152,
+      "recall": 0.9992834430561154,
+      "f1-score": 0.9996326362381951,
+      "support": 111645.0
+    },
+    "Anomaly": {
+      "precision": 0.9767846778874056,
+      "recall": 0.9994061757719715,
+      "f1-score": 0.9879659524508365,
+      "support": 3368.0
+    },
+    "accuracy": 0.9992870371175432,
+    "macro avg": {
+      "precision": 0.9883833757198104,
+      "recall": 0.9993448094140435,
+      "f1-score": 0.9937992943445157,
+      "support": 115013.0
+    },
+    "weighted avg": {
+      "precision": 0.9993027692248863,
+      "recall": 0.9992870371175432,
+      "f1-score": 0.9992909931978794,
+      "support": 115013.0
+    }
+  },
+  "fit_and_evaluation_seconds": 8.65
+}

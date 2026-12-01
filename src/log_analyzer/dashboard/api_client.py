@@ -4,7 +4,8 @@ import httpx
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, RaportZdarzen, ReportHistory,
+    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, ModelCatalogResponse,
+    ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest, RaportZdarzen, ReportHistory,
 )
 
 
@@ -86,6 +87,28 @@ class ReportsApi:
             ))
         except ValidationError as error:
             raise ReportsApiError("Wynik analizy nie jest zgodny z kontraktem danych.") from error
+
+    def analyze_model(self, request: ModelPredictionRequest) -> AnalysisResponse:
+        try:
+            return AnalysisResponse.model_validate(self._request(
+                "POST", "/api/v1/analyze/model", payload=request.model_dump(mode="json"),
+            ))
+        except ValidationError as error:
+            raise ReportsApiError("Wynik analizy nie jest zgodny z kontraktem danych.") from error
+
+    def models(self) -> ModelCatalogResponse:
+        try:
+            return ModelCatalogResponse.model_validate(self._request("GET", "/api/v1/models"))
+        except ValidationError as error:
+            raise ReportsApiError("Katalog modeli nie jest zgodny ze strukturą API.") from error
+
+    def detect_model(self, request: ModelDetectionRequest) -> ModelDetectionResponse:
+        try:
+            return ModelDetectionResponse.model_validate(self._request(
+                "POST", "/api/v1/models/detect", payload=request.model_dump(mode="json"),
+            ))
+        except ValidationError as error:
+            raise ReportsApiError("Odpowiedź detektora formatu nie jest zgodna ze strukturą API.") from error
 
     def generate_report(self, analysis_id: str, group_id: str | None = None, *, finding_id: str | None = None,
                         group_ids: list[str] | None = None) -> RaportZdarzen:

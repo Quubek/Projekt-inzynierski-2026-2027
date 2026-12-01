@@ -1,0 +1,17 @@
+{
+  "dataset": "Proxifier",
+  "task": "unsupervised line-level outlier detection",
+  "source": "Proxifier.tar.gz: all .log members",
+  "source_rows_scanned_or_sampled": 21329,
+  "training_sample_rows": 21329,
+  "sampling_method": "systematic, per-file stride; scanned all 1 log files",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 212,
+  "training_sample_outlier_rate": 0.009939518964789723,
+  "fit_seconds": 1.81,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

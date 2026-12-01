@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wyniki analizy — Analizator logów</title>
+<style>
+:root {color-scheme:dark;font:15px/1.5 system-ui,sans-serif;color:#f1f5f9;background:#0f172a}
+body {max-width:1280px;margin:0 auto;padding:24px;box-sizing:border-box}
+h1 {font-size:1.6rem;margin:0 0 4px} h2 {font-size:1.15rem;margin:28px 0 10px}
+p {margin:6px 0;color:#cbd5e1} small,.muted {color:#94a3b8} code {color:#e2e8f0;overflow-wrap:anywhere}
+header {display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
+.actions {display:flex;flex-wrap:wrap;gap:8px}
+button,a.button,select,input {font:inherit;color:inherit;background:#1e293b;border:1px solid #64748b;border-radius:8px;padding:8px 12px;min-width:0;text-decoration:none}
+button,a.button {cursor:pointer;background:#38bdf8;color:#0f172a;font-weight:650} button.secondary,a.button.secondary {background:#1e293b;color:#f1f5f9}
+.metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:20px}
+.metric {padding:12px 14px;border:1px solid #475569;border-radius:12px;background:#111c31}
+.metric b {display:block;font-size:1.5rem} .metric span {color:#94a3b8;font-size:.85rem}
+.notice {padding:10px 14px;border:1px solid #475569;border-left:4px solid #38bdf8;border-radius:8px;background:#111c31;margin:8px 0}
+.notice.error {border-left-color:#f87171;color:#fca5a5}
+.filters {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px} .filters input {flex:1;min-width:220px}
+.table {max-height:520px;overflow:auto;border:1px solid #475569;border-radius:8px}
+table {border-collapse:collapse;width:100%;font-size:.88rem}
+th,td {padding:7px 9px;border-bottom:1px solid #334155;text-align:left;vertical-align:top}
+th {position:sticky;top:0;background:#1e293b;z-index:1} td.log {white-space:pre-wrap;min-width:340px;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:.82rem}
+.badge {padding:1px 8px;border-radius:999px;background:#334155;font-size:.78rem;white-space:nowrap}
+.badge.critical,.badge.high {background:#7f1d1d;color:#fecaca} .badge.medium {background:#78350f;color:#fde68a} .badge.low {background:#14532d;color:#bbf7d0}
+.badge.anomaly {background:#7f1d1d;color:#fecaca}
+details {margin-top:12px} summary {cursor:pointer;color:#38bdf8}
+pre {max-height:480px;overflow:auto;padding:12px;border:1px solid #475569;border-radius:8px;background:#111c31;font-size:.8rem}
+[hidden] {display:none!important}
+@media print {:root {color-scheme:light;background:#fff;color:#000} .actions,.filters {display:none} .table,pre {max-height:none}}
+</style>
+<header>
+  <div>
+    <h1>Wyniki analizy logów</h1>
+    <p>ID analizy: <code id="analysis-id">—</code></p>
+  </div>
+  <div class="actions" id="actions" hidden>
+    <button id="download-json" type="button">Pobierz JSON</button>
+    <button id="download-csv" type="button" class="secondary">Pobierz zdarzenia (CSV)</button>
+    <button id="print" type="button" class="secondary">Drukuj</button>
+  </div>
+</header>
+<p id="status" role="status" aria-live="polite">Wczytywanie wyników…</p>
+<main id="content" hidden>
+  <div class="metrics" id="metrics"></div>
+  <div id="completion" class="notice"></div>
+  <div id="warnings"></div>
+
+  <h2>Wykrycia <small id="findings-count"></small></h2>
+  <div class="table" id="findings"></div>
+
+  <h2>Grupy <small id="groups-count"></small></h2>
+  <div class="table" id="groups"></div>
+
+  <h2>Wpisy źródłowe <small id="events-count"></small></h2>
+  <div class="filters">
+    <input id="search" type="search" placeholder="Szukaj w logach, komponentach, adresach…" aria-label="Szukaj we wpisach">
+    <select id="level" aria-label="Poziom logu"><option value="">Wszystkie poziomy</option></select>
+  </div>
+  <div class="table" id="events"></div>
+
+  <details><summary>Diagnostyka techniczna</summary><div id="diagnostics"></div></details>
+  <details><summary>Pełna odpowiedź API (JSON)</summary><pre id="raw-json"></pre></details>
+</main>
+<script>
+const MAX_ROWS = 500;
+const byId = id => document.getElementById(id);
+const analysisId = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+let result = null;
+let rawText = '';
+byId('analysis-id').textContent = analysisId;
+document.title = `Wyniki ${analysisId.slice(0, 8)} — Analizator logów`;
+
+const show = value => (value === null || value === undefined || value === '' ? '—' : String(value));
+const score = value => (value === null || value === undefined ? null : Number(value).toFixed(3));
+const priorities = {unassessed: 'Nie oceniono', low: 'Niski', medium: 'Średni', high: 'Wysoki', critical: 'Krytyczny'};
+const sources = {rules: 'Reguły', ml: 'Model ML', both: 'Reguły + model'};
+
+function badge(value) {
+  const span = document.createElement('span');
+  span.className = `badge ${value || ''}`;
+  span.textContent = priorities[value] || show(value);
+  return span;
+}
+function scoreText(type, value) {
+  if (value === null || value === undefined || value === '') return 'Brak wyniku liczbowego';
+  const formatted = score(value);
+  if (type === 'outlier_score') return `Score odstępstwa: ${formatted} (nie jest prawdopodobieństwem)`;
+  if (type === 'estimated_probability_from_margin') return `Przekształcony margines: ${formatted} (nie jest prawdopodobieństwem)`;
+  if (type === 'probability' || type === 'anomaly_probability') return `Score klasy dodatniej: ${formatted} (nie musi być skalibrowany)`;
+  return `Score: ${formatted}`;
+}
+function renderTable(targetId, columns, rows, empty) {
+  const target = byId(targetId);
+  target.replaceChildren();
+  if (!rows.length) {
+    target.textContent = empty;
+    target.style.padding = '12px';
+    return;
+  }
+  target.style.padding = '';
+  const table = document.createElement('table');
+  const head = table.createTHead().insertRow();
+  columns.forEach(column => { const th = document.createElement('th'); th.textContent = column.label; head.append(th); });
+  const body = table.createTBody();
+  rows.forEach(row => {
+    const tr = body.insertRow();
+    columns.forEach(column => {
+      const td = tr.insertCell();
+      const value = column.get(row);
+      if (value instanceof Node) td.append(value); else td.textContent = show(value);
+      if (column.className) td.className = column.className;
+    });
+  });
+  target.append(table);
+}
+function setStatus(message, error = false) {
+  const element = byId('status');
+  element.textContent = message;
+  element.hidden = !message;
+  element.className = error ? 'notice error' : '';
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+function eventsCsv() {
+  const header = ['source_line', 'timestamp', 'timestamp_local', 'host', 'log_level', 'component', 'event_type',
+    'source_ip', 'destination_ip', 'block_ids', 'raw'];
+  const rows = result.events.map(event => [event.source_line, event.timestamp, event.timestamp_local, event.host,
+    event.log_level, event.component, event.event_type, event.source_ip, event.destination_ip,
+    (event.block_ids || []).join(' '), event.raw]);
+  return '\ufeff' + [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+}
+function addresses(event) {
+  return [event.source_ip, event.destination_ip, event.node_ip, event.target_ip, ...(event.other_ips || [])].filter(Boolean).join(', ');
+}
+function renderEvents() {
+  const query = byId('search').value.trim().toLowerCase();
+  const level = byId('level').value;
+  const matching = result.events.filter(event =>
+    (!level || (event.log_level || 'Nie podano') === level)
+    && (!query || [event.raw, event.component, event.host, addresses(event), (event.block_ids || []).join(' ')]
+      .some(value => value && String(value).toLowerCase().includes(query))));
+  byId('events-count').textContent = `(${matching.length} z ${result.events.length}${matching.length > MAX_ROWS ? `, pokazano ${MAX_ROWS} — zawęź filtry lub pobierz CSV` : ''})`;
+  renderTable('events', [
+    {label: 'Nr', get: event => event.source_line},
+    {label: 'Czas', get: event => event.timestamp_local || event.timestamp || event.timestamp_raw},
+    {label: 'Poziom', get: event => event.log_level},
+    {label: 'Host', get: event => event.host},
+    {label: 'Komponent', get: event => event.component},
+    {label: 'Operacja', get: event => event.event_type},
+    {label: 'Adresy', get: addresses},
+    {label: 'Log', get: event => event.raw, className: 'log'},
+  ], matching.slice(0, MAX_ROWS), 'Brak wpisów spełniających filtry.');
+}
+function mlText(group) {
+  if (!group.ml_prediction) return 'Nie oceniono';
+  const label = (group.ml_prediction === 'anomaly' ? 'Wskazanie modelu' : 'Bez wskazania modelu') +
+    (group.ml_evaluation_mode === 'experimental' ? ' (eksperymentalnie)' : '');
+  const value = group.ml_score_type === 'outlier_score' ? group.ml_outlier_score : group.ml_score;
+  return `${label} · ${scoreText(group.ml_score_type, value)}`;
+}
+function render() {
+  const levels = result.events.reduce((counts, event) => {
+    const key = event.log_level || 'Nie podano';
+    counts[key] = (counts[key] || 0) + 1;
+    return counts;
+  }, {});
+  const metrics = [
+    ['Format', result.log_format], ['Zdarzenia', result.events.length], ['WARN', levels.WARN || 0],
+    ['ERROR/FATAL', (levels.ERROR || 0) + (levels.FATAL || 0)], ['Grupy', result.groups.length],
+    ['Wykrycia', result.findings.length],
+  ];
+  byId('metrics').replaceChildren(...metrics.map(([label, value]) => {
+    const box = document.createElement('div');
+    box.className = 'metric';
+    const strong = document.createElement('b');
+    strong.textContent = value;
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    box.append(strong, caption);
+    return box;
+  }));
+  const mlStatus = {completed: 'Model zakończył ocenę.', partial: 'Model ocenił tylko część elementów.', not_configured: 'Predykcja ML nie została wykonana.'}[result.detection_status] || result.detection_status;
+  const rules = {completed: 'Reguły sprawdzone.', unsupported: 'Reguły nie dotyczą tego formatu.', not_run: 'Reguły nie były uruchamiane.'}[result.rules_status] || result.rules_status;
+  byId('completion').textContent = `${mlStatus} ${rules} Wynik nie rozstrzyga, czy doszło do awarii lub ataku. Priorytety ML są orientacyjne.`
+    + (result.selected_model_id ? ` Wybrany model: ${result.selected_model_title || result.selected_model_id} (${result.selected_model_id}).` : '')
+    + (result.source_timezone ? ` Strefa źródła: ${result.source_timezone}.` : '');
+  byId('warnings').replaceChildren(...(result.warnings || []).map(message => {
+    const box = document.createElement('div');
+    box.className = 'notice';
+    box.textContent = message;
+    return box;
+  }));
+  if (result.groups.some(group => group.model_version?.endsWith('_outlier')
+      && group.ml_score_type && group.ml_score_type !== 'outlier_score')) {
+    const box = document.createElement('div');
+    box.className = 'notice error';
+    box.textContent = 'Ta starsza analiza może zawierać błędnie zinterpretowane wyniki Isolation Forest. Przeprowadź analizę ponownie.';
+    byId('warnings').prepend(box);
+  }
+
+  byId('findings-count').textContent = `(${result.findings.length})`;
+  renderTable('findings', [
+    {label: 'Nr loga', get: item => {
+      const lines = (item.source_lines || []).slice(0, 30).join(', ');
+      return lines + ((item.source_lines || []).length > 30 ? ` … (+${item.source_lines.length - 30})` : '');
+    }},
+    {label: 'Wskazanie', get: item => item.title},
+    {label: 'Źródło', get: item => sources[item.source] || item.source},
+    {label: 'Priorytet', get: item => badge(item.priority)},
+    {label: 'Reguły', get: item => (item.rule_ids || []).join(', ')},
+    {label: 'Ocena ML', get: item => item.source === 'ml'
+      ? scoreText(item.details?.score_type, item.details?.score_type === 'outlier_score' ? item.details?.score : item.score)
+      : 'Nie dotyczy'},
+    {label: 'Uzasadnienie', get: item => item.reason},
+  ], result.findings, 'Nie znaleziono wykryć.');
+
+  byId('groups-count').textContent = `(${result.groups.length})`;
+  renderTable('groups', [
+    {label: 'Grupa', get: group => group.group_id},
+    {label: 'Zdarzenia', get: group => group.event_ids.length},
+    {label: 'Ocena ML', get: group => {
+      if (group.ml_prediction !== 'anomaly') return mlText(group);
+      const span = badge('anomaly');
+      span.textContent = mlText(group);
+      return span;
+    }},
+    {label: 'Priorytet ML (wstępny)', get: group => group.ml_priority ? badge(group.ml_priority) : '—'},
+    {label: 'Typ score', get: group => group.ml_score_type},
+    {label: 'Model', get: group => group.model_version},
+  ], result.groups.slice(0, MAX_ROWS), 'Dla tych wpisów nie utworzono grup.');
+
+  const levelSelect = byId('level');
+  Object.keys(levels).sort().forEach(level => levelSelect.add(new Option(`${level} (${levels[level]})`, level)));
+  byId('diagnostics').replaceChildren(...((result.diagnostics || []).length ? result.diagnostics : ['Brak diagnostyki.']).map(text => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    return p;
+  }));
+  byId('raw-json').textContent = rawText.length > 2_000_000
+    ? 'Odpowiedź jest zbyt duża do podglądu. Użyj przycisku „Pobierz JSON”.' : JSON.stringify(result, null, 2);
+  renderEvents();
+}
+
+byId('download-json').onclick = () => download(`analiza-${analysisId}.json`, rawText, 'application/json');
+byId('download-csv').onclick = () => download(`zdarzenia-${analysisId}.csv`, eventsCsv(), 'text/csv;charset=utf-8');
+byId('print').onclick = () => window.print();
+byId('search').oninput = () => renderEvents();
+byId('level').onchange = () => renderEvents();
+
+fetch(`/api/v1/analyses/${encodeURIComponent(analysisId)}`).then(async response => {
+  const text = await response.text();
+  if (!response.ok) {
+    let detail = '';
+    try { detail = JSON.parse(text).detail; } catch { /* odpowiedź nie jest JSON */ }
+    throw new Error(typeof detail === 'string' && detail ? detail : 'Nie udało się pobrać wyników analizy.');
+  }
+  rawText = text;
+  result = JSON.parse(text);
+}).then(() => {
+  render();
+  setStatus('');
+  byId('actions').hidden = false;
+  byId('content').hidden = false;
+}).catch(error => setStatus(error.message || 'Nie udało się wczytać wyników analizy.', true));
+</script>

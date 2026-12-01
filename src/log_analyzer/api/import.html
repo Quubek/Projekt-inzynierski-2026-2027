@@ -12,15 +12,17 @@ input,select,button {font:inherit;color:inherit;background:#1e293b;border:1px so
 button {cursor:pointer;background:#38bdf8;color:#0f172a;font-weight:650} button:disabled {opacity:.55;cursor:wait}
 button.secondary {background:#1e293b;color:#f1f5f9} #status {white-space:pre-wrap} #status.error {color:#fca5a5}
 a {color:#38bdf8} progress {width:100%;accent-color:#38bdf8} small {color:#94a3b8}
+a.button {display:inline-block;padding:10px 16px;border-radius:8px;background:#38bdf8;color:#0f172a;font-weight:650;text-decoration:none}
+section.result {margin-top:20px;padding:16px;border:1px solid #475569;border-radius:12px;background:#111c31}
 [hidden] {display:none!important} @media(max-width:520px) {.row {grid-template-columns:1fr} body {padding:16px}}
 </style>
 <h1>Import pliku</h1>
-<p>Plik UTF-8 .log lub .txt, do 2 GB (2048 MiB) i __MAX_LINES__ niepustych wpisów.
+<p>Plik UTF-8 .log, .txt albo CSV TraceBench. Logi: do 2 GB (2048 MiB) i __MAX_LINES__ niepustych wpisów.
 Pojedynczy wpis: do 10 000 znaków. Wszystkie limity obowiązują jednocześnie.</p>
 <form id="upload">
-  <label>Plik z logami<input id="file" type="file" accept=".log,.txt" required></label>
+  <label>Plik z logami lub cechami<input id="file" type="file" accept=".log,.txt,.csv" required></label>
   <div class="row">
-    <label>Format logów<select id="format"><option value="hdfs">HDFS</option><option value="ssh">SSH / auth.log</option></select></label>
+    <label>Format logów / model<select id="choice"><option value="auto">Automatyczny dobór formatu i modelu</option></select></label>
     <label>Kompletność danych<select id="scope"><option value="unknown">Nie ustalono</option><option value="sample">Próbka danych</option><option value="complete">Deklaruję pełny zapis</option></select></label>
   </div>
   <div class="row">
@@ -33,9 +35,13 @@ Pojedynczy wpis: do 10 000 znaków. Wszystkie limity obowiązują jednocześnie.
 </form>
 <progress id="progress" max="100" value="0" hidden aria-label="Postęp przesyłania"></progress>
 <p id="status" role="status" aria-live="polite"></p>
-<a id="result" href="#" target="_blank" rel="noopener" hidden>Otwórz wynik analizy w dashboardzie →</a>
+<section id="results" class="result" hidden>
+  <h2>Analiza zakończona</h2>
+  <p id="summary"></p>
+  <p><a id="results-link" class="button" href="#" target="_blank" rel="noopener">Otwórz wyniki w nowej karcie</a></p>
+  <small>Strona wyników zawiera tabele wykryć, grup i wpisów oraz pobieranie JSON i CSV.</small>
+</section>
 <script>
-const dashboardURL = __DASHBOARD_URL__;
 const maxBytes = __MAX_BYTES__;
 const byId = id => document.getElementById(id);
 let activeRequest = null;
@@ -49,14 +55,87 @@ function finished() {
   byId('cancel').hidden = true;
   byId('progress').hidden = true;
 }
+function showResults(data) {
+  byId('summary').textContent = `Zdarzenia: ${data.event_count} · Wykrycia: ${data.finding_count}`;
+  const link = byId('results-link');
+  link.href = `/results/${encodeURIComponent(data.analysis_id)}`;
+  byId('results').hidden = false;
+}
 byId('cancel').onclick = () => activeRequest?.abort();
-byId('upload').onsubmit = event => {
+let availableModels = [];
+const modelPreferences = {'HDFS_v1': 'hdfs_v1_count_logreg', 'HDFS_v3 TraceBench': 'hdfs_v3_tracebench_linearsvc'};
+function updateChoices() {
+  const select = byId('choice');
+  const previous = select.value;
+  select.replaceChildren(new Option('Automatyczny dobór formatu i modelu', 'auto'));
+  availableModels.forEach(model => select.add(new Option(model.title, model.model_id)));
+  select.value = [...select.options].some(option => option.value === previous) ? previous : 'auto';
+}
+fetch('/api/v1/models').then(response => {
+  if (!response.ok) throw new Error('catalog');
+  return response.json();
+}).then(catalog => {
+  availableModels = (catalog.models || []).filter(model => model.available);
+  updateChoices();
+}).catch(() => status('Nie udało się pobrać katalogu dostępnych formatów i modeli.', true));
+byId('upload').onsubmit = async event => {
   event.preventDefault();
   const file = byId('file').files[0];
-  byId('result').hidden = true;
+  byId('results').hidden = true;
   if (!file || file.size === 0) return status('Wybierz niepusty plik z logami.', true);
   if (file.size > maxBytes) return status('Plik może mieć maksymalnie 2 GB (2048 MiB).', true);
-  const params = new URLSearchParams({log_format: byId('format').value, data_scope: byId('scope').value});
+  const choice = byId('choice').value;
+  let source = 'auto';
+  let modelId = choice === 'auto' ? 'auto' : choice;
+  let selectedModel = availableModels.find(model => model.model_id === modelId);
+  let modelTitle = selectedModel?.title || 'Automatyczny dobór formatu i modelu';
+  let reason = choice === 'auto' ? 'Format i model zostaną rozpoznane automatycznie.' : 'Format i model wybrano z listy.';
+  if (choice === 'auto') {
+    try {
+      const sampleText = (await file.slice(0, 512 * 1024).text()).replace(/^\uFEFF/, '');
+      if (/^TaskID(?:,|$)/.test(sampleText.split(/\r?\n/, 1)[0])) {
+        source = 'HDFS_v3 TraceBench';
+        modelId = modelPreferences[source];
+        selectedModel = availableModels.find(model => model.model_id === modelId);
+        if (!selectedModel) return status('Brak dostępnego modelu TraceBench.', true);
+        modelTitle = selectedModel.title;
+        reason = 'Rozpoznano nagłówek CSV TraceBench.';
+      } else {
+        const sample = sampleText.split(/\r?\n/).filter(line => line.trim()).slice(0, 100);
+        const response = await fetch('/api/v1/models/detect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({logs: sample, log_format: 'raw'})});
+        const detected = await response.json();
+        if (!response.ok || !detected.model_id) return status(detected.reason || detected.detail || 'Nie rozpoznano modelu. Wybierz format ręcznie.', true);
+        modelId = detected.model_id;
+        selectedModel = availableModels.find(model => model.model_id === modelId);
+        if (!selectedModel) return status('Rozpoznany model nie jest dostępny w projekcie.', true);
+        source = selectedModel.dataset;
+        modelTitle = selectedModel.title;
+        reason = detected.reason;
+      }
+    } catch { return status('Nie udało się rozpoznać formatu. Wybierz model ręcznie.', true); }
+  } else {
+    if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
+    source = selectedModel.dataset;
+  }
+  if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
+  if (selectedModel.input_type === 'trace_features' && !file.name.toLowerCase().endsWith('.csv')) {
+    return status('Wybrany format TraceBench wymaga pliku CSV.', true);
+  }
+  if (selectedModel.input_type !== 'trace_features' && file.name.toLowerCase().endsWith('.csv')) {
+    return status('Wybrany format wymaga pliku .log lub .txt.', true);
+  }
+  if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.model_id === 'ssh_outlier') {
+    reason += ' Reguły zostaną sprawdzone przed modelem; otrzyma on tylko nieobjęte wpisy.';
+  } else {
+    reason += ' Dla tego źródła brak aktywnych reguł parsera; wpisy trafią bezpośrednio do modelu.';
+  }
+  if (selectedModel.input_type === 'trace_features' && file.size > 10 * 1024 * 1024) {
+    return status('CSV TraceBench może mieć maksymalnie 10 MB.', true);
+  }
+  if (!window.confirm(`Przed uruchomieniem: ${modelTitle}. ${reason}\n\nCzy uruchomić analizę?`)) return status('Anulowano. Plik nie został przesłany.');
+  const params = new URLSearchParams({source, model_id: modelId, data_scope: byId('scope').value});
+  if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.input_type === 'hdfs_logs') params.set('log_format', 'hdfs');
+  if (selectedModel.model_id === 'ssh_outlier') params.set('log_format', 'ssh');
   if (byId('zone').value.trim()) params.set('source_timezone', byId('zone').value.trim());
   if (byId('year').value) params.set('source_year', byId('year').value);
   const xhr = new XMLHttpRequest();
@@ -86,12 +165,8 @@ byId('upload').onsubmit = event => {
       return status(typeof data.detail === 'string' ? data.detail : 'Sprawdź ustawienia źródła i format pliku.', true);
     }
     if (!data.analysis_id) return status('API nie zwróciło identyfikatora analizy.', true);
-    const url = new URL(dashboardURL);
-    url.searchParams.set('view', 'analysis');
-    url.searchParams.set('analysis_id', data.analysis_id);
-    byId('result').href = url.toString();
-    byId('result').hidden = false;
-    status(`Zapisano analizę. Zdarzenia: ${data.event_count}. Wykrycia: ${data.finding_count}.`);
+    status('Analiza zakończona. Wyniki otworzą się w nowej karcie po kliknięciu poniższego przycisku.');
+    showResults(data);
   };
   xhr.onerror = () => { finished(); status('Nie można połączyć się z API. Sprawdź, czy jest uruchomione.', true); };
   xhr.ontimeout = () => { finished(); status('Przekroczono czas przesyłania. Wynik mógł zostać zapisany — sprawdź API przed ponowieniem.', true); };

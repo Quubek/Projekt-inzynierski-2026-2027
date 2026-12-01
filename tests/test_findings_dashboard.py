@@ -21,7 +21,7 @@ WARN = "081109 203615 148 WARN dfs.DataNode$DataXceiver: 10.0.0.1:50010:Got exce
 
 
 @pytest.fixture
-def connected_api(monkeypatch):
+def connected_api(monkeypatch, model_artifacts):
     backend = TestClient(app)
     analysis = backend.post("/api/v1/analyze", json={"logs": [WARN], "log_format": "hdfs", "data_scope": "sample"}).json()
 
@@ -39,7 +39,6 @@ def test_findings_list_detail_and_report_roundtrip(connected_api, monkeypatch):
     llm = MagicMock()
     llm.chat.return_value = SimpleNamespace(message=SimpleNamespace(content=json.dumps({
         "obserwacja": "Wyjątek podczas udostępniania bloku.",
-        "powod_wskazania": "Reguła wskazuje komunikat o wyjątku.",
         "ograniczenia_oceny": ["Przyczyna wyjątku nie jest znana."],
         "zalecenia": ["Sprawdzić kontekst operacji.", "Przejrzeć powiązane logi węzła."],
     })))

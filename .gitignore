@@ -13,3 +13,7 @@ artifacts/
 /data/preprocessed/anomaly_label.csv
 /models/model_metadata.json
 /models/split_*.csv
+
+# Archiwa danych treningowych (duże, lokalne)
+/trening-modelu/dane/
+.DS_Store

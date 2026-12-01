@@ -1,4 +1,4 @@
-"""Wejście do istniejącego parsera API. Detekcja pozostaje osobnym etapem."""
+"""Jednolity przepływ analizy: reguły, a potem model dla nieobjętych wpisów."""
 
 import os
 import hashlib
@@ -11,16 +11,24 @@ import streamlit as st
 import streamlit.components.v1 as components
 from pydantic import ValidationError
 
-from log_analyzer.contracts import MAX_LOG_LINES, AnalysisResponse, AnalyzeRequest
+from log_analyzer.contracts import (
+    MAX_LOG_LINES, AnalysisResponse, AnalyzeRequest, ModelDetectionRequest, ModelPredictionRequest,
+)
+from log_analyzer.dashboard.models import _trace_rows
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
 from log_analyzer.dashboard.navigation import navigate
-from log_analyzer.dashboard.presentation import EVENT_TYPES, event_time
+from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, event_time, ml_group_text
 from log_analyzer.dashboard.feedback import working_message
 from log_analyzer.parsing.addresses import addresses_for_event, all_addresses
 
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
+
+
+def results_url(analysis_id: str) -> str:
+    """Adres wspólnej strony wyników; otwierany w przeglądarce, więc używa publicznego adresu API."""
+    return os.getenv("API_PUBLIC_URL", "http://localhost:8000").rstrip("/") + "/results/" + analysis_id
 
 
 def prepare_request(text: str, log_format: str, **options) -> AnalyzeRequest:
@@ -42,22 +50,31 @@ def prepare_request(text: str, log_format: str, **options) -> AnalyzeRequest:
 def render_analysis_result(result: AnalysisResponse) -> None:
     st.divider()
     st.subheader("Wynik przetwarzania")
+    st.link_button("Otwórz wyniki w nowej karcie", results_url(result.analysis_id), type="primary",
+                   help="Tabele wykryć, grup i wpisów oraz pobieranie JSON i CSV.")
     levels = Counter(event.log_level for event in result.events)
     st.caption(
         f"Zdarzenia: {len(result.events)} · WARN: {levels['WARN']} · Komponenty: "
         f"{len({event.component for event in result.events})} · Grupy: {len(result.groups)} · Wykrycia: {len(result.findings)}"
     )
     detection_text = {
-        "not_configured": "Model ML: niepodłączony.",
-        "completed": "Model ML ocenił grupy HDFS.",
-        "partial": "Nie oceniono wszystkich grup modelem ML. Szczegóły znajdują się w uwagach do wyniku.",
+        "not_configured": "Predykcja ML nie została wykonana.",
+        "completed": "Wybrany model ML zakończył ocenę.",
+        "partial": "Model ML ocenił tylko część danych. Szczegóły znajdują się w uwagach do wyniku.",
     }[result.detection_status]
     st.info(
         "Przetwarzanie zakończono. " + detection_text + " "
-        + ("Reguły HDFS zostały sprawdzone. " if result.rules_status == "completed" else "Reguły HDFS nie dotyczą tego formatu. ")
+        + ("Reguły zostały sprawdzone. " if result.rules_status == "completed" else "Reguły nie dotyczą tego formatu. ")
         + "Wynik nie rozstrzyga, czy doszło do awarii lub ataku."
     )
     st.caption(f"ID analizy: {result.analysis_id} · Strefa źródła: {result.source_timezone or 'nie określono'}")
+    if result.selected_model_id:
+        st.caption(f"Wybrany model: {result.selected_model_title or result.selected_model_id} ({result.selected_model_id})")
+    if any(group.model_version and group.model_version.endswith("_outlier")
+           and group.ml_score_type and group.ml_score_type != "outlier_score" for group in result.groups):
+        st.warning("Ta starsza analiza może zawierać błędnie zinterpretowane wyniki Isolation Forest. Przeprowadź analizę ponownie.")
+    if result.detection_status != "completed" and result.warnings:
+        st.warning("Wynik ML może być niepełny lub niedostępny. Sprawdź uwagi do wyniku poniżej.")
     if result.findings:
         st.button("Przejdź do wykryć tej analizy", key="analysis_findings", on_click=navigate,
                   args=("findings",), kwargs={"analysis_id": result.analysis_id})
@@ -83,10 +100,10 @@ def render_analysis_result(result: AnalysisResponse) -> None:
                 "Grupa": group.group_id, "Liczba zdarzeń": len(group.event_ids),
                 "Pierwszy dostępny czas": group_time_bounds([by_id[eid] for eid in group.event_ids])[0],
                 "Ostatni dostępny czas": group_time_bounds([by_id[eid] for eid in group.event_ids])[1],
-                "Ocena ML": (
-                    f"{group.ml_prediction} · {group.ml_score:.3f}"
-                    if group.ml_prediction and group.ml_score is not None else "Nie oceniono"
-                ),
+                "Ocena ML": ml_group_text(group),
+                "Priorytet ML (wstępny)": PRIORITIES.get(group.ml_priority, "—"),
+                "Typ score": group.ml_score_type or "—",
+                "Model": group.model_version or "—",
             } for group in result.groups], hide_index=True, width="stretch")
         else:
             st.caption("Dla tych wpisów nie utworzono grup zdarzeń.")
@@ -259,16 +276,29 @@ def load_imported_analysis() -> None:
         with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
             result = api.analysis(canonical_id)
         st.session_state["analysis_result"] = result.model_dump(mode="json")
+        st.session_state.pop("analysis_result_fingerprint", None)
         st.session_state["loaded_import_id"] = analysis_id
     except ReportsApiError as error:
         st.error(str(error))
 
 
+def render_saved_analysis() -> None:
+    """Zapisana analiza pozostaje czytelna także wtedy, gdy formularz nowej analizy jest niedostępny."""
+    if "analysis_result" not in st.session_state:
+        return
+    try:
+        result = AnalysisResponse.model_validate(st.session_state["analysis_result"])
+    except ValidationError:
+        st.session_state.pop("analysis_result", None)
+        st.info("Poprzedni wynik ma inny format danych. Prześlij logi ponownie.")
+    else:
+        render_analysis_result(result)
+
+
 def render_analysis() -> None:
     st.caption("ANALIZATOR LOGÓW / ANALIZA")
     st.title("Analiza logów")
-    st.write("Prześlij logi i sprawdź ich podział na zdarzenia oraz grupy.")
-    st.caption("Obecnie dostępne: przyjmowanie i parsowanie logów SSH oraz HDFS.")
+    st.caption("Priorytety ML są orientacyjne i nie określają skutków incydentu. Score modeli nie musi być skalibrowany; Isolation Forest i LinearSVC nie zwracają prawdopodobieństwa.")
     load_imported_analysis()
     mode = st.radio(
         "Źródło logów", ["Wklej tekst", "Prześlij plik"],
@@ -276,18 +306,39 @@ def render_analysis() -> None:
     )
     if mode == "Prześlij plik":
         upload_url = os.getenv("API_PUBLIC_URL", "http://localhost:8000").rstrip("/") + "/import"
-        st.caption("Import do 2 GB i 10 000 niepustych wpisów. Po zakończeniu otwórz zapisany wynik analizy.")
-        components.iframe(upload_url, height=720, scrolling=True)
-        st.link_button("Otwórz import w osobnej karcie", upload_url)
+        st.caption("Wybierz format lub model, prześlij plik i zobacz wynik poniżej — bez opuszczania tej strony.")
+        components.iframe(upload_url, height=1000, scrolling=True)
         return
-    for key, default in (("analysis_text", ""), ("analysis_format", "ssh")):
+    api_url = os.getenv("API_URL", "http://127.0.0.1:8000")
+    try:
+        with api_client.ReportsApi(api_url) as api:
+            available_models = [item.model_dump() for item in api.models().models if item.available]
+    except ReportsApiError as error:
+        st.error(str(error))
+        render_saved_analysis()
+        return
+    if not available_models:
+        st.error("API nie znalazło dostępnych artefaktów modeli. Reguły HDFS/SSH wymagają obecnie co najmniej jednego modelu awaryjnego.")
+        render_saved_analysis()
+        return
+    model_by_id = {item["model_id"]: item for item in available_models}
+    for key, default in (("analysis_text", ""), ("analysis_model_id", "auto")):
         if key not in st.session_state:
             st.session_state[key] = st.session_state.get("saved_" + key, default)
+    st.session_state.pop("analysis_format", None)
+    if st.session_state.get("analysis_model_id") not in {"auto", *model_by_id}:
+        st.session_state["analysis_model_id"] = "auto"
     with st.form("analysis_form"):
-        log_format = st.selectbox(
-            "Format logów", ["ssh", "hdfs"], key="analysis_format",
-            format_func=lambda value: "SSH / auth.log" if value == "ssh" else "HDFS",
+        model_id = st.selectbox(
+            "Format logów / model", ["auto", *model_by_id], key="analysis_model_id",
+            format_func=lambda value: "Automatyczny dobór formatu i modelu" if value == "auto" else model_by_id[value]["title"],
         )
+        selected_model = model_by_id.get(model_id)
+        if selected_model:
+            st.caption(f"Zbiór: {selected_model['dataset']} · Wejście: {selected_model['input_type']} · {selected_model['note']}")
+        trace_upload = None
+        if model_id == "auto" or (selected_model and selected_model["input_type"] == "trace_features"):
+            trace_upload = st.file_uploader("Opcjonalny CSV TraceBench", type=["csv"], key="analysis_trace_csv")
         with st.expander("Informacje o źródle"):
             zone = st.text_input("Strefa czasowa źródła — opcjonalnie", placeholder="Europe/Warsaw lub UTC", key="source_timezone").strip()
             year_text = st.text_input("Rok źródła — tylko dla wpisów SSH bez roku", placeholder="np. 2026", max_chars=4, key="source_year").strip()
@@ -297,32 +348,124 @@ def render_analysis() -> None:
         text = st.text_area(
             "Logi — jeden wpis w wierszu", height=220, key="analysis_text",
             max_chars=MAX_INPUT_BYTES,
-            placeholder="Nov 4 10:14:03 server01 sshd[1234]: Failed password for admin from 192.0.2.10 port 51234 ssh2",
+            placeholder="Wklej logi zgodne z wybranym formatem; TraceBench przyjmuje CSV cech.",
         )
         st.caption("Wklejanie: do 2 MB tekstu. Większe dane prześlij jako plik (do 2 GB).")
         st.caption(f"Puste wiersze są pomijane. Maksymalnie {MAX_LOG_LINES} wpisów w jednej paczce.")
-        submitted = st.form_submit_button("Sprawdź logi", key="submit_analysis", type="primary")
+        submitted = st.form_submit_button("Przygotuj analizę regułami i modelem", key="submit_analysis", type="primary")
 
-    st.session_state["saved_analysis_format"] = log_format
     st.session_state["saved_analysis_text"] = text
+    pending_fingerprint = hashlib.sha256(json.dumps(
+        [text, model_id, zone, year_text, scope,
+         hashlib.sha256(trace_upload.getvalue()).hexdigest() if trace_upload else None], ensure_ascii=False,
+    ).encode()).hexdigest()
+    pending_analysis = st.session_state.get("pending_analysis")
+    if pending_analysis and pending_analysis.get("fingerprint") != pending_fingerprint:
+        st.session_state.pop("pending_analysis", None)
+        pending_analysis = None
     if submitted:
         # Błąd nowej próby nie może pozostawić na ekranie wyniku wcześniejszej paczki.
         st.session_state.pop("analysis_result", None)
+        st.session_state.pop("analysis_result_fingerprint", None)
         st.session_state.pop("loaded_import_id", None)
         st.query_params.pop("analysis_id", None)
         try:
             if year_text and not year_text.isdecimal():
                 raise ValueError("Rok źródła musi być liczbą, np. 2026.")
-            request = prepare_request(text, log_format, source_timezone=zone or None,
-                                      source_year=int(year_text) if year_text else None, data_scope=scope)
-            with working_message("Trwa przetwarzanie logów…"):
-                with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
-                    result = api.analyze(request)
-            st.session_state["analysis_result"] = result.model_dump(mode="json")
-        except (ValueError, ReportsApiError) as error:
+            if len(text.encode("utf-8")) > MAX_INPUT_BYTES:
+                raise ValueError("Wklejony tekst może mieć maksymalnie 2 MB.")
+            logs = [line for line in text.lstrip("\ufeff").splitlines() if line.strip()]
+            if len(logs) > MAX_LOG_LINES:
+                raise ValueError(f"Jedna paczka może zawierać maksymalnie {MAX_LOG_LINES} wpisów.")
+            if any(len(line.strip()) > 10_000 for line in logs):
+                raise ValueError("Pojedynczy wpis może mieć maksymalnie 10 000 znaków.")
+            selected_model = model_by_id.get(model_id)
+            has_trace_csv = trace_upload is not None and trace_upload.size > 0
+            if ((selected_model and selected_model["input_type"] == "trace_features")
+                    or (model_id == "auto" and has_trace_csv)):
+                if trace_upload is None:
+                    raise ValueError("Wybrany model TraceBench wymaga pliku CSV z cechami.")
+                feature_names, feature_rows, item_ids = _trace_rows(trace_upload)
+                model = model_by_id.get("hdfs_v3_tracebench_linearsvc")
+                if model_id != "auto":
+                    model = model_by_id[model_id]
+                if model is None:
+                    raise ValueError("Brak dostępnego modelu TraceBench.")
+                model_id = model["model_id"]
+                model_title = model["title"]
+                model_request = ModelPredictionRequest(model_id=model_id, feature_names=feature_names,
+                                                      feature_rows=feature_rows, item_ids=item_ids)
+                reason = "CSV ma nagłówek TraceBench; reguły tekstowe nie mają zastosowania do tabeli cech."
+                request_kind = "prediction"
+            else:
+                if has_trace_csv:
+                    raise ValueError("CSV można użyć tylko z formatem HDFS_v3 TraceBench.")
+                if model_id == "auto":
+                    if not logs:
+                        raise ValueError("Wklej logi albo dodaj CSV TraceBench.")
+                    with api_client.ReportsApi(api_url) as api:
+                        detection = api.detect_model(ModelDetectionRequest(logs=logs[:100], log_format="raw"))
+                    if not detection.model_id:
+                        raise ValueError(detection.reason)
+                    model_id = detection.model_id
+                    reason = detection.reason
+                else:
+                    reason = "Model wybrano ręcznie z katalogu dostępnych artefaktów."
+                if model_id not in model_by_id:
+                    raise ValueError("Automatycznie rozpoznano model, ale jego artefakt nie jest dostępny. Wybierz model ręcznie.")
+                model = model_by_id[model_id]
+                model_title = model["title"]
+                parser_format = (
+                    "hdfs" if model["input_type"] in {"hdfs_logs", "hdfs_event_sequences"} else
+                    "ssh" if model_id == "ssh_outlier" else None
+                )
+                if parser_format is not None:
+                    if not logs:
+                        raise ValueError("Wklej logi w formacie SSH/HDFS.")
+                    request = prepare_request(
+                        text, parser_format, source_timezone=zone or None,
+                        source_year=int(year_text) if year_text else None,
+                        data_scope=scope, model_id=model_id,
+                    )
+                    model_request = request
+                    request_kind = "analysis"
+                    reason += " Aktywne reguły zostaną wykonane pierwsze; model dostanie wyłącznie wpisy bez dopasowania do reguł."
+                else:
+                    if not logs:
+                        raise ValueError("Wklej co najmniej jeden wpis logu.")
+                    model_request = ModelPredictionRequest(model_id=model_id, logs=logs)
+                    request_kind = "prediction"
+                    reason += " Dla tego źródła nie ma aktywnych reguł parsera; wszystkie wpisy trafią do modelu."
+            st.session_state["pending_analysis"] = {
+                "kind": request_kind, "request": model_request.model_dump(mode="json"),
+                "title": model_title, "reason": reason,
+                "fingerprint": pending_fingerprint,
+            }
+        except (ValueError, ValidationError, ReportsApiError) as error:
             st.error(str(error))
 
-    if "analysis_result" in st.session_state:
+    pending_analysis = st.session_state.get("pending_analysis")
+    if pending_analysis:
+        st.info(f"Przed uruchomieniem: **{pending_analysis['title']}**. {pending_analysis['reason']}")
+        if st.button("Potwierdź i uruchom analizę", key="confirm_analysis", type="primary"):
+            try:
+                with api_client.ReportsApi(api_url) as api:
+                    if pending_analysis["kind"] == "analysis":
+                        request = AnalyzeRequest.model_validate(pending_analysis["request"])
+                        with working_message("Najpierw sprawdzam reguły, a potem model ocenia nieobjęte nimi wpisy…"):
+                            result = api.analyze(request)
+                    else:
+                        request = ModelPredictionRequest.model_validate(pending_analysis["request"])
+                        with working_message("Model ocenia wpisy…"):
+                            result = api.analyze_model(request)
+                    st.session_state["analysis_result"] = result.model_dump(mode="json")
+                    st.session_state["analysis_result_fingerprint"] = pending_fingerprint
+                st.session_state.pop("pending_analysis", None)
+            except (ValueError, ValidationError, ReportsApiError) as error:
+                st.error(str(error))
+
+    if ("analysis_result" in st.session_state
+            and st.session_state.get("analysis_result_fingerprint") in (None, pending_fingerprint)):
         try:
             result = AnalysisResponse.model_validate(st.session_state["analysis_result"])
         except ValidationError:

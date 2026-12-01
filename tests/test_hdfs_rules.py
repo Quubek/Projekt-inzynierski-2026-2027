@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from log_analyzer.api.main import app
 from log_analyzer.contracts import AnalyzeRequest
 from log_analyzer.pipeline import analyze
+from log_analyzer.detection.rules import _dedupe_auth_events
+from log_analyzer.parsing.parser import parse_logs
 
 
 def line(message, *, clock="203615", date="081109", level="INFO", component="dfs.DataNode$DataXceiver"):
@@ -67,6 +69,38 @@ def test_ssh_iso_timestamp_with_zone_is_supported():
     result = analyze(AnalyzeRequest(logs=[raw], log_format="ssh"))
     assert result.events[0].timestamp == "2026-11-16T09:14:03+00:00"
     assert result.events[0].timezone_source == "log"
+
+
+def test_ssh_distinct_processes_in_one_second_are_not_deduplicated():
+    lines = [
+        f"2026-11-16T10:14:03Z server01 sshd[{1000 + i}]: Failed password for admin from 192.0.2.10 port {5000 + i} ssh2"
+        for i in range(20)
+    ]
+    result = analyze(AnalyzeRequest(logs=lines, log_format="ssh"))
+    burst = next(finding for finding in result.findings if "SSH-001" in finding.rule_ids)
+    assert burst.details["observed_count"] == 20
+    assert burst.source_lines == list(range(1, 21))
+
+
+def test_ssh_deduplicates_exact_lines_and_corresponding_invalid_user_pair():
+    prefix = "2026-11-16T10:14:03Z server01 sshd[1234]: "
+    lines = [
+        prefix + "Invalid user admin from 192.0.2.10",
+        prefix + "Failed password for invalid user admin from 192.0.2.10 port 5000 ssh2",
+    ]
+    events = parse_logs([*lines, lines[1]], "ssh", "test")
+    assert [event.raw for event in _dedupe_auth_events(events)] == [lines[1]]
+
+
+def test_ssh_ambiguous_missing_port_is_not_merged_with_multiple_ports():
+    prefix = "2026-11-16T10:14:03Z server01 sshd[1234]: "
+    lines = [
+        prefix + "Invalid user admin from 192.0.2.10",
+        prefix + "Failed password for invalid user admin from 192.0.2.10 port 5000 ssh2",
+        prefix + "Failed password for invalid user admin from 192.0.2.10 port 5001 ssh2",
+    ]
+    events = parse_logs(lines, "ssh", "test")
+    assert len(_dedupe_auth_events(events)) == 3
 
 
 def test_invalid_timezone_is_rejected_by_api():

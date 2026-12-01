@@ -24,7 +24,6 @@ def ollama_client(monkeypatch):
     client = MagicMock()
     client.chat.return_value = SimpleNamespace(message=SimpleNamespace(content=json.dumps({
         "obserwacja": "Opis przekazanych zdarzeń.",
-        "powod_wskazania": "Ręczny opis zdarzeń bez przekazanego wyniku detekcji.",
         "ograniczenia_oceny": ["Nie ustalono pełnego czasu ze strefą."],
         "zalecenia": ["Zweryfikować kontekst zdarzeń.", "Sprawdzić powiązane wpisy źródłowe."],
     })))
@@ -56,10 +55,17 @@ def test_analysis_report_history_roundtrip(ollama_client, log_format):
     assert report["generation_mode"] == "manual"
     assert report["tresc"]["schema_version"] == 2
     assert len(report["tresc"]["zalecenia"]) == 2
-    assert report["prompt_version"] == "log-report-v3"
+    assert report["prompt_version"] == "log-report-v4"
+    assert "wybrano ręcznie" in report["tresc"]["powod_wskazania"]
+    assert any("nie została w pełni sprawdzona" in note for note in report["uwagi_weryfikacji"])
+    assert any("nie oznacza braku anomalii" in note for note in report["uwagi_weryfikacji"])
+    if log_format == "hdfs":
+        assert any("Czas źródłowy wyodrębniono do metadanych dla" in note and "czas UTC ustalono dla 0" in note
+                   for note in report["uwagi_weryfikacji"])
     messages = ollama_client.chat.call_args.kwargs["messages"]
     assert [message["role"] for message in messages] == ["system", "user"]
     assert json.loads(messages[1]["content"])["total_events"] == len(group["event_ids"])
+    assert "time_facts" in json.loads(messages[1]["content"])
     source = {event["event_id"]: event["raw"] for event in analysis["events"]}
     assert report["tresc"]["kluczowe_zdarzenia"] == [f"{eid}: {source[eid]}" for eid in group["event_ids"]]
     assert backend.get(f"/api/v1/reports/{report['report_id']}").json() == report
@@ -101,6 +107,69 @@ def test_invalid_llm_json_is_not_saved(ollama_client):
     assert backend.get("/api/v1/reports").json()["total"] == 0
 
 
+def test_llm_cannot_override_deterministic_reason(ollama_client):
+    backend = TestClient(app)
+    analysis = analyze(backend)
+    ollama_client.chat.return_value.message.content = json.dumps({
+        "obserwacja": "Opis.", "powod_wskazania": "Model wykrył anomalię.",
+        "ograniczenia_oceny": [], "zalecenia": ["Sprawdź log.", "Sprawdź kontekst."],
+    })
+    response = backend.post(f"/api/v1/analyses/{analysis['analysis_id']}/reports",
+                            json={"group_id": analysis["groups"][0]["group_id"]})
+    assert response.status_code == 502
+    assert backend.get("/api/v1/reports").json()["total"] == 0
+
+
+def test_llm_time_contradiction_is_retried_and_not_saved_if_repeated(ollama_client):
+    backend = TestClient(app)
+    analysis = analyze(backend, "hdfs")
+    group = analysis["groups"][0]
+    ollama_client.chat.return_value.message.content = json.dumps({
+        "obserwacja": "Brak danych czasu źródłowego.",
+        "ograniczenia_oceny": [], "zalecenia": ["Sprawdź log.", "Sprawdź kontekst."],
+    })
+    response = backend.post(f"/api/v1/analyses/{analysis['analysis_id']}/reports",
+                            json={"group_id": group["group_id"]})
+    assert response.status_code == 502 and "sprzeczny z metadanymi" in response.json()["detail"]
+    assert backend.get("/api/v1/reports").json()["total"] == 0
+    assert ollama_client.chat.call_count == 2
+    assert "Poprzednia odpowiedź była sprzeczna" in ollama_client.chat.call_args.kwargs["messages"][0]["content"]
+
+
+def test_llm_metadata_correction_can_succeed_on_retry(ollama_client):
+    backend = TestClient(app)
+    analysis = analyze(backend, "hdfs")
+    group = analysis["groups"][0]
+    bad = {"obserwacja": "Wpisy nie zawierają czasu źródłowego.",
+           "ograniczenia_oceny": [], "zalecenia": ["Sprawdź log.", "Sprawdź kontekst."]}
+    good = {**bad, "obserwacja": "Wpisy zawierają czas źródłowy."}
+    ollama_client.chat.side_effect = [
+        SimpleNamespace(message=SimpleNamespace(content=json.dumps(answer))) for answer in (bad, good)
+    ]
+    response = backend.post(f"/api/v1/analyses/{analysis['analysis_id']}/reports",
+                            json={"group_id": group["group_id"]})
+    assert response.status_code == 201 and ollama_client.chat.call_count == 2
+    assert response.json()["tresc"]["obserwacja"] == good["obserwacja"]
+
+
+def test_large_text_hint_report_keeps_sources_but_bounds_finding_context(ollama_client):
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+    from log_analyzer.reporting.service import generate_finding_report
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset="test", task="test",
+        training_type="unsupervised", detection_status="partial", input_count=100,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[])
+    analysis = build_model_analysis("test", ["error in operation"] * 100, prediction)
+    finding = analysis.findings[0]
+    report = generate_finding_report(analysis, finding.finding_id)
+    context = json.loads(ollama_client.chat.call_args.kwargs["messages"][1]["content"])["context"]["finding"]
+    assert context["source_lines_preview"] == list(range(1, 11))
+    assert context["omitted_source_lines"] == 90
+    assert report.tresc.powod_wskazania == finding.reason
+    assert report.event_ids == finding.event_ids and len(report.tresc.kluczowe_zdarzenia) == 100
+
+
 def test_empty_llm_response_is_a_generator_error_and_is_not_saved(ollama_client):
     backend = TestClient(app)
     analysis = analyze(backend)
@@ -123,7 +192,7 @@ def test_large_group_uses_explicit_aggregation_and_preserves_all_sources(ollama_
     assert len(report["llm_event_ids"]) + report["llm_omitted_events"] == 21
     ollama_client.chat.assert_called_once()
     assert set(ollama_client.chat.call_args.kwargs["format"]["properties"]) == {
-        "obserwacja", "powod_wskazania", "ograniczenia_oceny", "zalecenia",
+        "obserwacja", "ograniczenia_oceny", "zalecenia",
     }
 
 
@@ -132,7 +201,7 @@ def test_missing_analysis_read_does_not_create_database():
     assert not sqlite_repo.SCIEZKA_BAZY.exists()
 
 
-def test_dashboard_can_generate_and_open_report_through_real_api(ollama_client, monkeypatch):
+def test_dashboard_can_generate_and_open_report_through_real_api(ollama_client, model_artifacts, monkeypatch):
     backend = TestClient(app)
 
     def respond(request):
@@ -149,6 +218,7 @@ def test_dashboard_can_generate_and_open_report_through_real_api(ollama_client, 
     payload = json.loads((ROOT / "data/samples/ssh_request.json").read_text(encoding="utf-8"))
     page.text_area(key="analysis_text").set_value("\n".join(payload["logs"]))
     page.button(key="submit_analysis").click().run()
+    page.button(key="confirm_analysis").click().run()
     page.button(key="generate_group_report").click().run()
     assert not page.exception and not page.error
     assert page.success

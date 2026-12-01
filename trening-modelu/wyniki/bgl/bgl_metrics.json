@@ -1,0 +1,60 @@
+{
+  "dataset": "Loghub BGL",
+  "target_unit": "log line",
+  "features": "message text after dropping label, timestamps, and node identifiers",
+  "model": "HashingVectorizer + SGDClassifier(log_loss)",
+  "seed": 42,
+  "split": "chronological first 80% train / final 20% test",
+  "n_total": 4747963,
+  "n_train": 3798370,
+  "n_test": 949593,
+  "class_counts_total_normal_anomaly": [
+    4399503,
+    348460
+  ],
+  "accuracy": 0.9989395456790435,
+  "precision": 0.9962732374605402,
+  "recall": 0.9819156061620897,
+  "f1": 0.9890423181971513,
+  "roc_auc": 0.9998679874513745,
+  "average_precision": 0.9977577767761658,
+  "confusion_matrix_labels_normal_anomaly": [
+    [
+      903140,
+      170
+    ],
+    [
+      837,
+      45446
+    ]
+  ],
+  "classification_report": {
+    "Normal": {
+      "precision": 0.9990740914868409,
+      "recall": 0.9998118032569107,
+      "f1-score": 0.99944281124138,
+      "support": 903310.0
+    },
+    "Anomaly": {
+      "precision": 0.9962732374605402,
+      "recall": 0.9819156061620897,
+      "f1-score": 0.9890423181971513,
+      "support": 46283.0
+    },
+    "accuracy": 0.9989395456790435,
+    "macro avg": {
+      "precision": 0.9976736644736905,
+      "recall": 0.9908637047095001,
+      "f1-score": 0.9942425647192656,
+      "support": 949593.0
+    },
+    "weighted avg": {
+      "precision": 0.9989375783418416,
+      "recall": 0.9989395456790435,
+      "f1-score": 0.9989358929937033,
+      "support": 949593.0
+    }
+  },
+  "fit_and_evaluation_seconds": 34.89,
+  "note": "Oddzielne zadanie na poziomie linii BGL; model nie jest zgodny z wej\u015bciem HDFS API."
+}

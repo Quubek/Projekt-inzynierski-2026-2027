@@ -1,0 +1,17 @@
+{
+  "dataset": "Thunderbird",
+  "task": "unsupervised line-level outlier detection",
+  "source": "Thunderbird.tar.gz: all .log members",
+  "source_rows_scanned_or_sampled": 211212192,
+  "training_sample_rows": 59799,
+  "sampling_method": "systematic, per-file stride; scanned all 1 log files",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 412,
+  "training_sample_outlier_rate": 0.006889747320189301,
+  "fit_seconds": 2.43,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

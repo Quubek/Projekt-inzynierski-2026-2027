@@ -61,8 +61,9 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 
 ## Obsługa
 
-- Strona startowa zawiera kafelki prowadzące do osobnych widoków:
-  Analiza logów, Wykrycia i anomalie, Historia raportów i Ocena modeli.
+- Strona startowa prowadzi do widoków: Analiza logów, Wykrycia i anomalie,
+  Historia raportów i Ocena modeli. Uruchamianie modeli Loghub znajduje się
+  w **Analizie logów**, a katalog modeli w **Ocenie modeli**.
 - Strona startowa ma tytuł **Analizator logów**, bez numerowania i etykiet dostępności kafelków.
   Obok kafelków sekcja **Jak działają reguły?** wyjaśnia ich rolę.
   Przycisk **Przeglądaj reguły** otwiera osobny **Katalog reguł**: ID, nazwę i pełny opis.
@@ -76,12 +77,16 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   wskaźnik aktywności są ukryte. Operacje pokazują statyczne komunikaty zamiast
   kręcących ikon. Pasek faktycznego postępu przesyłania pliku pozostaje widoczny;
   po przesłaniu przyjmuje wartość 100%, bez animacji nieokreślonego postępu.
-- Analiza logów umożliwia wklejenie tekstu lub przesłanie pliku UTF-8 `.log`/`.txt`.
-  Wklejanie tekstu: wybierz SSH lub HDFS i kliknij **Sprawdź logi** (do 2 MiB tekstu).
-- Import pliku: wybierz **Prześlij plik**, ustaw źródło w formularzu i kliknij
-  **Prześlij i przeanalizuj**. Formularz jest dostępny też w osobnej karcie pod `/import` API.
-  Postęp dotyczy przesyłania; po nim API jeszcze parsuje i zapisuje analizę.
-  Na końcu **Otwórz wynik analizy w dashboardzie** otwiera zapisany wynik.
+- Analiza logów umożliwia wklejenie tekstu lub przesłanie pliku UTF-8 `.log`/`.txt`;
+  oba formularze pobierają formaty z katalogu modeli, a TraceBench przyjmuje CSV cech.
+  Nie ma osobnych wyborów formatu i modelu: jedno pole pozwala wybrać automatyczny
+  dobór albo konkretny model, którego nazwa wskazuje format. Przed uruchomieniem
+  dashboard pokazuje wybrany model i wymaga potwierdzenia.
+- Import pliku: wybierz **Prześlij plik** i w jednym polu wskaż automatyczny dobór
+  albo konkretny model. Automatyczny dobór pokazuje rozpoznany model i prosi
+  o potwierdzenie przed wysłaniem pliku. Po analizie wynik, wykrycia, grupy
+  i podgląd wpisów pojawiają się pod formularzem na tej samej stronie.
+  Postęp przesyłania jest pokazany osobno od późniejszego przetwarzania przez API.
 - Limit pliku wynosi **2 GiB (2 147 483 648 bajtów, w UI: 2 GB / 2048 MiB)**.
   Jednocześnie obowiązuje **10 000 niepustych wpisów** i **10 000 znaków na wpis**.
   Duży plik może więc zostać odrzucony wcześniej ze względu na liczbę lub długość wpisów.
@@ -93,12 +98,27 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   dekoduje UTF-8 (również BOM, CRLF i CR) i przechowuje tylko ograniczoną listę wpisów.
   Cały zaakceptowany wynik jest nadal analizowany i przechowywany w pamięci przed zapisem.
   Nie jest to przetwarzanie nieograniczonego zbioru ani zadanie działające w tle.
-- Wklejany tekst korzysta z istniejącego `POST /api/v1/analyze`. Obie ścieżki używają
-  tego samego parsera, reguł i zapisu. Wynik zawiera
-  uporządkowane zdarzenia, grupy, wskazania reguł HDFS oraz uwagi API.
-  Predykcje ML są wykonywane tylko po dodaniu zgodnego artefaktu
-  `models/baseline.joblib`; przygotowanie opisuje [instrukcja baseline'u](../scripts/README.md).
-  Reguły i predykcje wskazują zachowania do sprawdzenia.
+- Dla SSH i HDFS aktywne reguły sprawdzają zdarzenia jako pierwsze. Model dostaje
+  tylko wpisy, których nie objęła żadna reguła. Jeśli reguły objęły wszystkie
+  wpisy, model jest pomijany. Model HDFS działa na pozostałych zdarzeniach
+  pogrupowanych po BlockID; po odfiltrowaniu wpisów grupa może być niepełna.
+- Dla innych rozpoznanych źródeł, które nie mają reguł parsera, wszystkie
+  wpisy trafiają do wybranego lub automatycznie rozpoznanego modelu. Dostępne są
+  BGL, TraceBench, Hadoop, OpenStack oraz detektory Isolation Forest dla
+  pozostałych zbiorów. TraceBench przyjmuje CSV z nagłówkiem i maksymalnie
+  100 wierszy w kolejności kolumn treningowych; identyfikatory TaskID muszą być
+  niepuste i unikalne. Analiza i jej wykrycia są zapisywane.
+- Wynik pokazuje wybrany model oraz ostrzega, gdy nie wszystkie dane zostały
+  ocenione. Brak wskazania modelu nie dowodzi, że log jest prawidłowy.
+- Model zwraca score i wstępny priorytet. Progi dotyczą surowego wyniku
+  klasyfikatora, którego kalibracji nie potwierdzono; LinearSVC i Isolation
+  Forest nie są interpretowane jak prawdopodobieństwa. Priorytet nie zastępuje
+  oceny wpływu na usługę.
+- **Ocena modeli** zawiera metryki eksperymentów oraz katalog modeli, ich wejść,
+  dostępności i zapisanych metryk.
+- Modele Isolation Forest są nienadzorowane. Ich score nie jest prawdopodobieństwem
+  i nie stanowi potwierdzenia awarii. Model LinearSVC zwraca orientacyjny score,
+  a nie kalibrowane prawdopodobieństwo.
 - W **Informacjach o źródle** można podać strefę IANA, np. `Europe/Warsaw` albo `UTC`,
   oraz rok dla logów SSH bez roku. Nie uzupełnia się ich strefą laptopa ani bieżącym rokiem.
   Jawna strefa z logu ma pierwszeństwo. Nieistniejący lub niejednoznaczny czas lokalny
@@ -137,17 +157,17 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 - Brak połączenia z Ollamą lub błędna odpowiedź nie usuwa analizy ani nie zapisuje raportu.
   **Wykonane:** ręcznie sprawdzono komunikat po wyłączeniu Ollamy oraz ponowne generowanie
   i zapis po jej uruchomieniu. To sprawdzenie obsługi błędu, nie ocena jakości treści LLM.
-- Predykcja ML HDFS jest dostępna po umieszczeniu zgodnego artefaktu
-  `models/baseline.joblib`; bez niego wynik ma status „niepodłączony”.
+- Predykcja ML HDFS korzysta z dostępnych modeli HDFS_v1 wyświetlonych w formularzu analizy.
 - **Wykrycia i anomalie** pokazuje zapisane sygnały z reguł, sortowane według priorytetu,
   z filtrami po analizie, regule, priorytecie i nazwie/adresie węzła. Lista jest stronicowana po 25.
-  Szczegóły pokazują uzasadnienie, wartości progów, oryginalne logi i pobieranie źródeł JSON.
+  Lista i szczegóły wykrycia pokazują numery wpisów źródłowych. Szczegóły zawierają
+  uzasadnienie, wartości progów, oryginalne logi i pobieranie źródeł JSON.
   Można wygenerować raport wykrycia i wrócić do niego ze szczegółów raportu.
   Nie ma statusów ręcznego przeglądu typu „Nowe”/„Zamknięte”.
-- **Ocena modeli** odczytuje najnowszy `reports/training_metrics_*.json` albo
-  wskazany `EVALUATION_RESULTS_PATH` przez API. Wyświetla Precision, Recall, F1,
-  Accuracy, dostępne ROC AUC/AP, macierz pomyłek oraz pochodzenie danych.
-  Brak pliku daje pusty widok, a nie przykładowe metryki. Szczegóły w
+- **Ocena modeli** pokazuje dostępne artefakty z `models/`, ich wymagany format
+  wejścia oraz dostępne metryki z `reports/model_metrics/`. Jeśli są też osobne
+  wyniki eksperymentów, widok pokazuje Precision, Recall, F1, Accuracy, ROC AUC/AP
+  i macierz pomyłek. Szczegóły w
   [instrukcji integracji](integracja-modulow.md).
 - Historia jest uporządkowana od najnowszego raportu, po 25 wpisów na stronie.
 - Filtry obejmują host, brak danych o hoście, fragment ID oraz datę utworzenia.
@@ -171,7 +191,8 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 
 Czas utworzenia raportu jest oddzielony od czasu zdarzeń. Brakujące dane
 są oznaczane jako brak danych. Poziom logu, priorytet reguły i wynik ML są osobnymi informacjami.
-Priorytety reguł są wstępne, a wynik ML pozostaje niedostępny do podłączenia detektora.
+Priorytety reguł i ML są wstępne; brak artefaktu lub brak zgodnych cech może
+uniemożliwić ocenę ML.
 Opisy i rekomendacje LLM wymagają oceny analityka.
 
 ## Endpoint historii
@@ -198,7 +219,11 @@ Odczyt szczegółów: `GET /api/v1/reports/{report_id}`.
   `source_year`, `data_scope`, takie jak dla JSON. Zwraca małe potwierdzenie:
   `analysis_id`, `event_count`, `finding_count`; pełny wynik pobiera się osobnym GET.
   Przekroczenie rozmiaru: HTTP 413; błędne dane, kodowanie lub liczba wpisów: HTTP 422.
+- `POST /api/v1/analyze/model` — analiza wybranym modelem ML (źródła bez parsera, np. TraceBench CSV);
+  wynik jest zapisywany i zwraca ten sam `AnalysisResponse` z `analysis_id`.
 - `GET /api/v1/analyses/{analysis_id}` — odczytuje zapisaną analizę.
+- `GET /results/{analysis_id}` — wspólna strona HTML z wynikami (podsumowanie, wykrycia, grupy,
+  wpisy, pobranie JSON i CSV); dane pobiera z `GET /api/v1/analyses/{analysis_id}`.
 - `POST /api/v1/analyses/{analysis_id}/reports` — przyjmuje `{"group_ids": ["...", "..."]}`,
   starsze `{"group_id": "..."}` albo `{"finding_id": "UUID"}` (dokładnie jedno źródło).
   Lista grup musi być niepusta, bez powtórzonych identyfikatorów, do 10 000 pozycji.
@@ -213,18 +238,20 @@ Tabele analiz i wykryć są tworzone automatycznie, bez usuwania wcześniejszych
 Stare analizy nie są automatycznie przeliczane; prześlij logi ponownie, aby uruchomić reguły.
 
 Formularz importu działa w przeglądarce, dlatego potrzebuje adresów dostępnych z laptopa.
-Domyślnie `API_PUBLIC_URL=http://localhost:8000` (dashboard → formularz),
-`DASHBOARD_PUBLIC_URL=http://localhost:8501` (formularz → wynik w dashboardzie).
-Compose ustawia oba adresy; `API_URL=http://api:8000` pozostaje adresem wewnętrznym usług.
-Przy dostępie zdalnym ustaw odpowiednie publiczne adresy usług; ta zmiana nie wystawia
+Domyślnie `API_PUBLIC_URL=http://localhost:8000` (dashboard → formularz i strona wyników).
+Oba formularze (import pliku i analiza z tekstu) odsyłają do wspólnej strony wyników
+`/results/{analysis_id}`, otwieranej w nowej karcie. Compose ustawia ten adres, a
+`API_URL=http://api:8000` pozostaje adresem wewnętrznym usług.
+Przy dostępie zdalnym ustaw odpowiedni publiczny adres API; ta zmiana nie wystawia
 automatycznie portów Dockera poza localhost.
 
 ## Weryfikacja
 
-Pełny zestaw testów obejmuje też predykcję baseline'u i wymaga bibliotek HD:
+Pełny zestaw testów korzysta z bibliotek API i dashboardu (scikit-learn 1.6.1 wymaga
+Pythona do 3.13):
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-api.txt -r requirements-dashboard.txt -r scripts/requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-api.txt -r requirements-dashboard.txt
 $env:PYTHONPATH = "$PWD\src"
 .\.venv\Scripts\python.exe -m pytest tests -q
 ```

@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints, field_validator, model_validator
 
 MAX_LOG_LINE_CHARS = 10000
 MAX_LOG_LINES = 10000
@@ -33,6 +33,91 @@ class AnalysisSourceOptions(BaseModel):
 
 class AnalyzeRequest(AnalysisSourceOptions):
     logs: list[LogLine] = Field(min_length=1, max_length=MAX_LOG_LINES)
+    model_id: str = Field(default="auto", min_length=1, max_length=100)
+
+
+class ModelCatalogItem(BaseModel):
+    model_id: str
+    title: str
+    dataset: str
+    task: str
+    input_type: str
+    training_type: Literal["supervised", "unsupervised"]
+    note: str
+    available: bool
+    metrics: dict | None = None
+
+
+class ModelCatalogResponse(BaseModel):
+    models: list[ModelCatalogItem]
+
+
+class ModelDetectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    logs: list[LogLine] = Field(min_length=1, max_length=100)
+    log_format: Literal["hdfs", "ssh", "raw"] = "raw"
+
+
+class ModelDetectionResponse(BaseModel):
+    model_id: str | None = None
+    title: str | None = None
+    confidence: Literal["high", "medium", "unknown"]
+    reason: str
+    input_type: str | None = None
+
+
+class ModelPredictionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model_id: str = Field(min_length=1, max_length=100)
+    data_scope: Literal["unknown", "sample", "complete"] = "unknown"
+    logs: list[LogLine] | None = Field(default=None, min_length=1, max_length=MAX_LOG_LINES)
+    feature_rows: list[list[FiniteFloat]] | None = Field(default=None, min_length=1, max_length=100)
+    feature_names: list[str] | None = Field(default=None, min_length=1, max_length=3000)
+    item_ids: list[str] | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def require_one_input(self):
+        if (self.logs is None) == (self.feature_rows is None):
+            raise ValueError("Podaj dokładnie jedno wejście: logs albo feature_rows.")
+        if self.feature_rows is not None and self.feature_names is None:
+            raise ValueError("Wiersze TraceBench wymagają uporządkowanych nazw kolumn feature_names.")
+        if self.feature_rows is None and (self.feature_names is not None or self.item_ids is not None):
+            raise ValueError("Nazwy kolumn i identyfikatory wierszy dotyczą tylko wejścia TraceBench.")
+        if self.item_ids is not None:
+            if len(self.item_ids) != len(self.feature_rows or []):
+                raise ValueError("Liczba TaskID nie zgadza się z liczbą wierszy TraceBench.")
+            if any(not item_id.strip() for item_id in self.item_ids) or len(set(self.item_ids)) != len(self.item_ids):
+                raise ValueError("Każdy TaskID musi być niepusty i unikalny.")
+        return self
+
+
+class ModelPredictionItem(BaseModel):
+    item_id: str
+    label: str
+    priority: Literal["low", "medium", "high", "critical"] | None = None
+    score: float | None = None
+    score_type: str
+    source_preview: str | None = None
+    event_count: int | None = Field(default=None, ge=0)
+    source_lines: list[int] | None = None
+
+
+class ModelPredictionResponse(BaseModel):
+    model_id: str
+    title: str
+    dataset: str
+    task: str
+    training_type: Literal["supervised", "unsupervised"]
+    detection_status: Literal["completed", "partial"]
+    input_count: int
+    predicted_count: int
+    anomaly_count: int
+    predictions: list[ModelPredictionItem]
+    note: str
+    warnings: list[str] = Field(default_factory=list)
+    evaluation_mode: Literal["standard", "experimental"] = "standard"
 
 
 class AnalysisImportResult(BaseModel):
@@ -71,7 +156,11 @@ class EventGroup(BaseModel):
     event_ids: list[str]
     ml_prediction: Literal["normal", "anomaly"] | None = None
     ml_score: float | None = Field(default=None, ge=0, le=1)
+    ml_outlier_score: float | None = None
+    ml_priority: Literal["low", "medium", "high", "critical"] | None = None
+    ml_score_type: str | None = None
     model_version: str | None = None
+    ml_evaluation_mode: Literal["standard", "experimental"] | None = None
 
 
 class RuleDefinition(BaseModel):
@@ -91,6 +180,7 @@ class Finding(BaseModel):
     priority: Literal["unassessed", "low", "medium", "high", "critical"] = "unassessed"
     priority_is_provisional: bool = True
     event_ids: list[str] = Field(min_length=1)
+    source_lines: list[int] = Field(default_factory=list)
     node: str | None = None
     time_from: str | None = None
     time_to: str | None = None
@@ -111,7 +201,7 @@ class FindingHistory(BaseModel):
 
 class AnalysisResponse(BaseModel):
     analysis_id: str
-    log_format: Literal["hdfs", "ssh"] = "hdfs"
+    log_format: str = "hdfs"
     events: list[NormalizedEvent]
     groups: list[EventGroup]
     detection_status: Literal["not_configured", "completed", "partial"] = "not_configured"
@@ -124,6 +214,8 @@ class AnalysisResponse(BaseModel):
     source_timezone: str | None = None
     source_year: int | None = None
     data_scope: Literal["unknown", "sample", "complete"] = "unknown"
+    selected_model_id: str | None = None
+    selected_model_title: str | None = None
 
 
 class GenerateReportRequest(BaseModel):
@@ -197,6 +289,7 @@ class RaportZdarzen(BaseModel):
     llm_omitted_events: int = Field(default=0, ge=0)
     prompt_version: str | None = None
     llm_model: str | None = None
+    uwagi_weryfikacji: list[str] = Field(default_factory=list)
 
 
 class ReportSummary(BaseModel):

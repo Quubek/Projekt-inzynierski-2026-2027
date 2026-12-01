@@ -1,0 +1,53 @@
+{
+  "dataset": "Loghub HDFS_v3 TraceBench",
+  "target_unit": "trace/task",
+  "split": "deterministic TaskID SHA1 bucket 80/20 holdout",
+  "n_train": 205362,
+  "n_test": 51222,
+  "accuracy": 0.9999609542774589,
+  "precision": 0.9996628455832771,
+  "recall": 1.0,
+  "f1": 0.9998313943685719,
+  "roc_auc": 0.9999999702138895,
+  "average_precision": 0.9999997725195918,
+  "confusion_matrix_labels_normal_anomaly": [
+    [
+      45290,
+      2
+    ],
+    [
+      0,
+      5930
+    ]
+  ],
+  "classification_report": {
+    "Normal": {
+      "precision": 1.0,
+      "recall": 0.9999558420913186,
+      "f1-score": 0.9999779205581683,
+      "support": 45292.0
+    },
+    "Anomaly": {
+      "precision": 0.9996628455832771,
+      "recall": 1.0,
+      "f1-score": 0.9998313943685719,
+      "support": 5930.0
+    },
+    "accuracy": 0.9999609542774589,
+    "macro avg": {
+      "precision": 0.9998314227916385,
+      "recall": 0.9999779210456593,
+      "f1-score": 0.9999046574633701,
+      "support": 51222.0
+    },
+    "weighted avg": {
+      "precision": 0.9999609674418967,
+      "recall": 0.9999609542774589,
+      "f1-score": 0.9999609571380693,
+      "support": 51222.0
+    }
+  },
+  "seconds": 0.24,
+  "n_event_features": 2155,
+  "note": "Etykiety Normal/Failure pochodz\u0105 z osobnych plik\u00f3w TraceBench. Model korzysta z licznik\u00f3w zdarze\u0144, nie surowego tekstu."
+}

@@ -115,11 +115,97 @@ def test_invalid_source_options_are_rejected_without_saving(params):
     assert not sqlite_repo.SCIEZKA_BAZY.exists()
 
 
-def test_import_form_uses_browser_public_dashboard_url_and_raw_file_upload(monkeypatch):
-    monkeypatch.setenv("DASHBOARD_PUBLIC_URL", "http://localhost:8501")
+def test_import_form_uses_raw_file_upload_and_links_to_results_page():
     response = CLIENT.get("/import")
     assert response.status_code == 200 and "text/html" in response.headers["content-type"]
     assert str(MAX_FILE_BYTES) in response.text and "10000" in response.text
-    assert "__DASHBOARD_URL__" not in response.text
-    assert '"http://localhost:8501"' in response.text
+    assert "__MAX_BYTES__" not in response.text and "__MAX_LINES__" not in response.text
+    assert 'id="results-link"' in response.text and 'target="_blank"' in response.text
     assert "xhr.send(file)" in response.text and "FileReader" not in response.text
+
+
+def test_results_page_is_shared_and_reads_saved_analysis():
+    analysis = CLIENT.post("/api/v1/analyze", json={"logs": [LINE], "log_format": "ssh"}).json()
+    page = CLIENT.get(f"/results/{analysis['analysis_id']}")
+    assert page.status_code == 200 and "text/html" in page.headers["content-type"]
+    assert "Pobierz JSON" in page.text and "/api/v1/analyses/" in page.text
+    assert CLIENT.get("/results/not-a-uuid").status_code == 422
+
+
+def test_model_only_analysis_is_saved_and_has_a_results_page(monkeypatch):
+    from log_analyzer.api import main
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+
+    monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
+        model_id=request.model_id, title="Model testowy", dataset="Apache", task="test",
+        training_type="unsupervised", detection_status="completed", input_count=2, predicted_count=2,
+        anomaly_count=1, note="Test.", predictions=[
+            ModelPredictionItem(item_id="linia 1", label="normal", score_type="outlier_score", score=0.1),
+            ModelPredictionItem(item_id="linia 2", label="anomaly", score_type="outlier_score", score=0.9),
+        ]))
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": ["a", "b"]})
+    assert response.status_code == 200
+    result = response.json()
+    assert len(result["events"]) == 2 and len(result["findings"]) == 1
+    assert result["groups"][1]["ml_score"] is None
+    assert result["groups"][1]["ml_outlier_score"] == 0.9
+    assert result["findings"][0]["score"] is None
+    assert CLIENT.get(f"/api/v1/analyses/{result['analysis_id']}").json() == result
+    assert CLIENT.get(f"/results/{result['analysis_id']}").status_code == 200
+
+
+def test_model_only_text_hints_are_separate_and_keep_original_lines(monkeypatch):
+    from log_analyzer.api import main
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+
+    logs = ["[Thu Jun 09 06:07:04 2005] [error] Factory error creating channel",
+            "[Thu Jun 09 06:07:05 2005] [notice] service started",
+            "[Thu Jun 09 06:07:06 2005] [error] Factory error creating channel"]
+    monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
+        model_id=request.model_id, title="Model", dataset="Apache", task="test",
+        training_type="unsupervised", detection_status="completed", input_count=3, predicted_count=3,
+        anomaly_count=0, note="Test.", predictions=[
+            ModelPredictionItem(item_id=f"linia {i}", label="normal", score_type="outlier_score", score=-0.1)
+            for i in range(1, 4)
+        ],
+    ))
+    result = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": logs}).json()
+    assert all(group["ml_prediction"] == "normal" for group in result["groups"])
+    assert result["rules_status"] == "completed"
+    finding = result["findings"][0]
+    assert finding["source"] == "rules" and finding["rule_ids"] == ["LOG-001"]
+    assert finding["source_lines"] == [1, 3] and finding["details"]["observed_count"] == 2
+    assert finding["event_ids"] == [result["events"][0]["event_id"], result["events"][2]["event_id"]]
+    assert result["events"][0]["timestamp_raw"] == "Thu Jun 09 06:07:04 2005"
+    assert CLIENT.get(f"/api/v1/analyses/{result['analysis_id']}").json() == result
+
+
+@pytest.mark.parametrize(("source", "raw", "timestamp", "host"), [
+    ("Windows", "2016-09-28 04:30:30, Info CBS started", "2016-09-28 04:30:30", None),
+    ("Android v1", "12-17 19:31:36.263 1795 1825 I tag: started", "12-17 19:31:36.263", None),
+    ("Linux", "Jun  9 06:06:20 combo syslog: started", "Jun  9 06:06:20", "combo"),
+    ("Apache", "[Thu Jun 09 06:07:04 2005] [notice] started", "Thu Jun 09 06:07:04 2005", None),
+    ("Linux", "no recognizable header", None, None),
+])
+def test_model_only_source_metadata_is_extracted_without_guessing(source, raw, timestamp, host):
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset=source, task="test",
+        training_type="unsupervised", detection_status="partial", input_count=1,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[])
+    event = build_model_analysis(source, [raw], prediction).events[0]
+    assert (event.timestamp_raw, event.host, event.timestamp) == (timestamp, host, None)
+
+
+def test_many_text_hints_are_aggregated_without_losing_source_lines():
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset="test", task="test",
+        training_type="unsupervised", detection_status="partial", input_count=10000,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[])
+    result = build_model_analysis("test", ["error in operation"] * 10000, prediction)
+    assert len(result.findings) == 1
+    assert result.findings[0].source_lines == list(range(1, 10001))
+    assert len(result.findings[0].event_ids) == 10000

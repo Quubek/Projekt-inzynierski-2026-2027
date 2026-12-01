@@ -51,7 +51,7 @@ def extract_addresses(message: str, event_type: str, parameters: dict, host: str
     storage_node = re.search(rf"(?:blockMap updated: |is added to invalidSet of )(?P<ip>{IPV4}):\d+", message)
     if storage_node:
         roles["node_ip"] = valid_ip(storage_node["ip"])
-    if event_type in ("login_failed", "login_succeeded"):
+    if event_type in ("login_failed", "login_succeeded", "login_invalid_user", "login_auth_failure"):
         # Nazwa hosta SSH nie jest adresem IP. Nie wykonujemy jej rozwiązywania.
         roles["destination_ip"] = valid_ip(host)
     if valid_ip(host):

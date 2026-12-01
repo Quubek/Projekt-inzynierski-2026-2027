@@ -1,0 +1,58 @@
+{
+  "dataset": "LogHub Thunderbird",
+  "sample": "pierwsze 2000000 wierszy archiwum",
+  "cutoff_epoch": 1131696000,
+  "split": "train: epoch < cutoff; test: epoch >= cutoff",
+  "feature_extraction": "treść po usunięciu etykiety, czasu i węzła",
+  "class_weights": "brak",
+  "seed": 42,
+  "train_categories": {
+    "-": 1419562,
+    "ECC": 1,
+    "VAPI": 1118,
+    "CPU": 1
+  },
+  "test_categories": {
+    "-": 573848,
+    "VAPI": 5466,
+    "CPU": 2,
+    "ECC": 2
+  },
+  "skipped": {},
+  "train_epoch_min_max": [
+    1131523501,
+    1131695999
+  ],
+  "test_epoch_min_max": [
+    1131696000,
+    1131758065
+  ],
+  "confusion_matrix_labels_no_alert_alert": [
+    [
+      573846,
+      2
+    ],
+    [
+      4,
+      5466
+    ]
+  ],
+  "test_predictions_by_category": {
+    "-": {
+      "no_alert": 573846,
+      "alert": 2
+    },
+    "VAPI": {
+      "alert": 5466
+    },
+    "CPU": {
+      "no_alert": 2
+    },
+    "ECC": {
+      "no_alert": 2
+    }
+  },
+  "precision": 0.9996342355523044,
+  "recall": 0.9992687385740402,
+  "limitations": "Ograniczona próba z jednego zbioru; nie jest niezależnym środowiskiem. Powtarzające się komunikaty mogą występować po obu stronach podziału."
+}

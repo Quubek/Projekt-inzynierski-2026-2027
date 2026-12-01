@@ -1,0 +1,57 @@
+{
+  "dataset": "Loghub Hadoop",
+  "target_unit": "application/job",
+  "split": "5-fold stratified CV by application",
+  "n_train": 55,
+  "n_test": 55,
+  "accuracy": 0.8181818181818182,
+  "precision": 0.8541666666666666,
+  "recall": 0.9318181818181818,
+  "f1": 0.8913043478260869,
+  "roc_auc": 0.7458677685950413,
+  "average_precision": 0.9228496448156431,
+  "confusion_matrix_labels_normal_anomaly": [
+    [
+      4,
+      7
+    ],
+    [
+      3,
+      41
+    ]
+  ],
+  "classification_report": {
+    "Normal": {
+      "precision": 0.5714285714285714,
+      "recall": 0.36363636363636365,
+      "f1-score": 0.4444444444444444,
+      "support": 11.0
+    },
+    "Anomaly": {
+      "precision": 0.8541666666666666,
+      "recall": 0.9318181818181818,
+      "f1-score": 0.8913043478260869,
+      "support": 44.0
+    },
+    "accuracy": 0.8181818181818182,
+    "macro avg": {
+      "precision": 0.7127976190476191,
+      "recall": 0.6477272727272727,
+      "f1-score": 0.6678743961352657,
+      "support": 55.0
+    },
+    "weighted avg": {
+      "precision": 0.7976190476190476,
+      "recall": 0.8181818181818182,
+      "f1-score": 0.8019323671497585,
+      "support": 55.0
+    }
+  },
+  "seconds": 14.98,
+  "n_applications": 55,
+  "class_counts_normal_anomaly": [
+    11,
+    44
+  ],
+  "note": "Ma\u0142y zbi\u00f3r aplikacji; 5-fold CV jest orientacyjne. Model rozpoznaje logi ca\u0142ej aplikacji, nie pojedyncz\u0105 lini\u0119."
+}

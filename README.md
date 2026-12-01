@@ -4,8 +4,8 @@
 
 Przyjmowanie i walidacja logów, normalizacja HDFS/SSH, szablony Drain3 oraz
 grupowanie HDFS po BlockID są dostępne w pierwszej wersji API.
-Adapter modelu detekcji działa po dodaniu wytrenowanego artefaktu HDFS_v1;
-automatyczne generowanie raportów pozostaje do wykonania.
+Modele detekcji z katalogu `models/` są dostępne przez API; raporty LLM
+generuje się ręcznie z wybranej grupy lub wykrycia.
 [Uruchomienie API i dashboardu](docs/uruchomienie-dashboardu.md).
 
 ## Historia raportów — dashboard JF
@@ -16,8 +16,9 @@ i pobieranie JSON. Widok analizy przyjmuje tekst lub plik z logami i korzysta
 z parsera API dla SSH/HDFS. Po parsowaniu można ręcznie wygenerować raport
 z wybranej grupy lub wykrycia i otworzyć go w szczegółach.
 Dodano trzy reguły HDFS oraz osobny widok wykryć z uzasadnieniami i źródłami.
-Priorytety reguł są wstępne; model ML czeka na podłączenie kodu HD.
-Widok oceny modeli prezentuje zapisane metryki i macierz pomyłek, oznaczając
+Priorytety reguł i predykcji modeli są wstępne.
+Widok oceny modeli prezentuje katalog dostępnych modeli z zapisanymi metrykami
+oraz, jeśli istnieją, wyniki eksperymentów z macierzą pomyłek, oznaczając
 wyniki z danych syntetycznych.
 Dane zapisanych raportów pobiera przez API z SQLite.
 Uruchomienie: `docker compose up --build api dashboard`, następnie
@@ -26,7 +27,7 @@ nowych raportów; przeglądanie zapisanych raportów działa niezależnie.
 
 [Instrukcja dashboardu](docs/uruchomienie-dashboardu.md) ·
 [Integracja modułów i wyniki HD](docs/integracja-modulow.md) ·
-[Baseline detekcji HD](scripts/README.md) ·
+[Trening modeli HD](trening-modelu/README.md) ·
 [Artefakt modelu ML](models/README.md) ·
 [Generowanie i odczyt raportów](docs/uruchomienie-raportowania.md)
 

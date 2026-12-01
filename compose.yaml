@@ -5,8 +5,8 @@ services:
       dockerfile: docker/Dockerfile.api
     environment:
       OLLAMA_URL: http://host.docker.internal:11434
-      DASHBOARD_PUBLIC_URL: ${DASHBOARD_PUBLIC_URL:-http://localhost:8501}
-      DETECTION_MODEL_PATH: /app/models/baseline.joblib
+      MODEL_DIR: /app/models
+      MODEL_METRICS_DIR: /app/reports/model_metrics
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

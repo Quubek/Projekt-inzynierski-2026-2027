@@ -1,0 +1,17 @@
+{
+  "dataset": "Windows",
+  "task": "unsupervised line-level outlier detection",
+  "source": "Windows.tar.gz:Windows.log",
+  "source_rows_scanned_or_sampled": 114608388,
+  "training_sample_rows": 45820,
+  "sampling_method": "systematic sample every 2500th line across the entire file, up to 60,000",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 448,
+  "training_sample_outlier_rate": 0.0097773897861196,
+  "fit_seconds": 2.15,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

@@ -1,0 +1,17 @@
+{
+  "dataset": "Mac",
+  "task": "unsupervised line-level outlier detection",
+  "source": "Mac.tar.gz:Mac.log",
+  "source_rows_scanned_or_sampled": 117283,
+  "training_sample_rows": 60000,
+  "sampling_method": "reservoir sample, up to 60,000 lines",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 501,
+  "training_sample_outlier_rate": 0.00835,
+  "fit_seconds": 2.63,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

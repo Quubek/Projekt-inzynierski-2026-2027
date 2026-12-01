@@ -1,0 +1,17 @@
+{
+  "dataset": "Linux",
+  "task": "unsupervised line-level outlier detection",
+  "source": "Linux.tar.gz:Linux.log",
+  "source_rows_scanned_or_sampled": 25567,
+  "training_sample_rows": 25567,
+  "sampling_method": "reservoir sample, up to 60,000 lines",
+  "model": "HashingVectorizer + IsolationForest",
+  "n_estimators": 200,
+  "max_samples_per_tree": 256,
+  "contamination_parameter": 0.01,
+  "training_sample_outliers_flagged": 256,
+  "training_sample_outlier_rate": 0.010012907263269057,
+  "fit_seconds": 1.75,
+  "supervised_metrics": null,
+  "note": "Zbiór nie ma etykiet Normal/Anomaly; precision, recall, F1, ROC AUC i AP nie mogą być tu rzetelnie wyliczone."
+}

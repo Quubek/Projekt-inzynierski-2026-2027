@@ -21,11 +21,10 @@ APP = Path(__file__).resolve().parents[1] / "src/log_analyzer/dashboard/app.py"
 
 
 @pytest.fixture
-def llm(monkeypatch):
+def llm(monkeypatch, model_artifacts):
     client = MagicMock()
     client.chat.return_value = SimpleNamespace(message=SimpleNamespace(content=json.dumps({
         "obserwacja": "Opis wybranych zdarzeń.",
-        "powod_wskazania": "Grupy zostały wybrane ręcznie.",
         "ograniczenia_oceny": ["Nie potwierdzono związku między grupami."],
         "zalecenia": ["Sprawdzić kontekst grup.", "Przejrzeć źródłowe logi."],
     })))

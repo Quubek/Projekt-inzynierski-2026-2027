@@ -10,10 +10,28 @@ import streamlit as st
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
 from log_analyzer.dashboard.navigation import navigate
-from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, event_time
+from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, event_time, ml_score_text
 from log_analyzer.dashboard.rule_help import render_finding_rules
 from log_analyzer.dashboard.feedback import working_message
 from log_analyzer.detection.catalog import RULE_NAMES, finding_rules, finding_title
+
+
+def _source_line_text(lines: list[int]) -> str:
+    shown = ", ".join(map(str, lines[:30]))
+    return shown + (f" … (+{len(lines) - 30})" if len(lines) > 30 else "") if lines else "—"
+
+
+def _finding_score(item):
+    score_type = item.details.get("score_type")
+    if score_type == "outlier_score":
+        value = item.details.get("score")
+        try:
+            score = float(value) if value is not None else None
+        except (ValueError, TypeError):
+            score = None
+    else:
+        score = item.score
+    return ml_score_text(score_type, score) if item.source == "ml" else "Nie dotyczy"
 
 
 def render_findings() -> None:
@@ -69,9 +87,10 @@ def render_findings() -> None:
         st.caption(f"Znaleziono: {history.total}. Priorytety reguł są wstępne; predykcje ML są oznaczone źródłem Model ML.")
         table = st.dataframe([{
             "Priorytet": PRIORITIES[item.priority], "Wskazanie": finding_title(item),
+            "Nr loga": _source_line_text(item.source_lines),
             "Węzeł": item.node or "Nie ustalono", "Zdarzenia": len(item.event_ids),
             "Reguły": ", ".join(rule.name for rule in finding_rules(item)), "Źródło": {"rules": "Reguły", "ml": "Model ML", "both": "Reguły + model"}[item.source],
-            "Ocena ML": f"{item.score * 100:.1f}/100" if item.score is not None else "Nie oceniono",
+            "Ocena ML": _finding_score(item),
         } for item in history.findings], hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
             key=f"findings_table_{page}_{fingerprint}")
         rows = table.selection.rows
@@ -101,9 +120,12 @@ def render_finding_page() -> None:
         render_finding_rules(finding)
         if finding.source == "ml":
             st.caption(f"Wersja modelu: {finding.model_version or 'nieznana'} · Grupa: {finding.details.get('group_id', 'Nie zapisano')}")
+            if (finding.model_version and finding.model_version.endswith("_outlier")
+                    and finding.details.get("score_type") not in (None, "outlier_score")):
+                st.warning("To starsze wskazanie może zawierać błędnie zinterpretowany wynik Isolation Forest. Przeprowadź analizę ponownie.")
         else:
             st.caption(f"Wersja reguł: {finding.rules_version} · Węzeł: {finding.node or 'Nie ustalono'}")
-        st.caption(f"Ocena modelu: {finding.score * 100:.1f}/100" if finding.score is not None else "Ocena modelu ML: niedostępna")
+        st.caption(_finding_score(finding))
         if finding.time_from:
             st.text(f"Czas: {finding.time_from} → {finding.time_to}")
             st.caption("Czas źródłowy bez określonej strefy." if finding.time_basis == "source_local" else "Czas przeliczony na UTC.")
