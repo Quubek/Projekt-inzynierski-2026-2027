@@ -77,7 +77,7 @@ metadanymi czasu i hosta. Po ich wykryciu ponawia generowanie jeden raz;
 jeśli sprzeczność pozostaje, zwraca błąd i nie zapisuje raportu. Ta kontrola
 nie rozpoznaje wszystkich możliwych sformułowań ani innych halucynacji.
 
-Wersja prompta `log-report-v4` zachowuje cztery sekcje i zasady ręcznego wyboru grup:
+Wersja prompta `log-report-v6` zachowuje cztery sekcje i zasady ręcznego wyboru grup:
 wybór nie dowodzi jednego incydentu ani związku przyczynowego. Kontekst LLM obejmuje
 liczbę grup i podgląd do 10 identyfikatorów, aby metadane nie wyparły źródeł.
 Pełna lista grup pozostaje w zapisanym raporcie.
@@ -209,12 +209,16 @@ logu dostępu.
 Starsze analizy Isolation Forest mogły mieć odwrócone etykiety i błędny typ
 score. Nie są automatycznie przepisywane: należy ponowić analizę źródeł.
 
-W analizie HDFS i SSH reguły są uruchamiane przed modelem. Model dostaje tylko
-wpisy bez dopasowania do reguły. Dla źródeł bez aktywnych reguł parsera analiza
+W analizie HDFS i SSH reguły są uruchamiane przed modelem. Model SSH dostaje tylko
+wpisy bez dopasowania do reguły; model HDFS otrzymuje wszystkie dostępne wpisy,
+aby zachować sekwencje BlockID. Dla źródeł bez aktywnych reguł parsera analiza
 korzysta bezpośrednio z dopasowanego modelu. Artefakty i ograniczenia opisano w
 [models/README.md](../models/README.md).
 
 ## Weryfikacja
+
+Szczegóły endpointów, limitów, numeracji linii, kontraktu predykcji i scenariuszy
+kontrolnych opisano w [instrukcji API JB](api-jb.md).
 
 Artefakty są wczytywane na żądanie podczas predykcji. Ich metryki treningowe są
 wyświetlane oddzielnie od wyniku bieżącej analizy; brak metryk dla modelu

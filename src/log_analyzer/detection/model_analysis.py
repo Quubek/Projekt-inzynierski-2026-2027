@@ -33,10 +33,12 @@ def _source_metadata(source: str, line: str) -> dict[str, str]:
 def build_model_analysis(source: str, logs: list[str], prediction: ModelPredictionResponse,
                          item_ids: list[str] | None = None,
                          data_scope: Literal["unknown", "sample", "complete"] = "unknown",
-                         inspect_messages: bool = True) -> AnalysisResponse:
+                         inspect_messages: bool = True,
+                         source_line_numbers: list[int] | None = None) -> AnalysisResponse:
     analysis_id = str(uuid4())
     events = [NormalizedEvent(
-        event_id=f"{analysis_id}:{index}", source_line=index, raw=line,
+        event_id=f"{analysis_id}:{index}",
+        source_line=source_line_numbers[index - 1] if source_line_numbers is not None else index, raw=line,
         component=source, message=line, template=line, template_id=index,
         **(_source_metadata(source, line) if inspect_messages else {}),
     ) for index, line in enumerate(logs, start=1)]

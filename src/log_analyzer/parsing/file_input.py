@@ -22,6 +22,7 @@ class LogFileReader:
     def __init__(self):
         self.bytes_received = 0
         self.lines = []
+        self.source_line_numbers = []
         self._line = ""
         self._physical_line = 1
         self._decoder = io.IncrementalNewlineDecoder(
@@ -64,6 +65,7 @@ class LogFileReader:
             if len(self.lines) >= MAX_LOG_LINES:
                 raise LogImportError(f"Jedna paczka może zawierać maksymalnie {MAX_LOG_LINES} niepustych wpisów. Podziel plik na mniejsze paczki.")
             self.lines.append(line)
+            self.source_line_numbers.append(self._physical_line)
 
     def finish(self) -> list[str]:
         self._decode(b"", final=True)

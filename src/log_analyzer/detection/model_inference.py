@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import math
+import pickle
 import re
 from functools import lru_cache
 from uuid import uuid4
@@ -45,7 +46,11 @@ def normalize_line(value: str) -> str:
 @lru_cache(maxsize=32)
 def _load_artifact(model_id: str, modified_ns: int):
     _, path = get_available_model(model_id)
-    return joblib.load(path)
+    try:
+        return joblib.load(path)
+    except (pickle.UnpicklingError, ValueError, TypeError, IndexError, KeyError) as error:
+        # Uszkodzony artefakt jest błędem usługi, nie błędem przesłanych logów.
+        raise OSError("Nie można odczytać artefaktu modelu; sprawdź plik i wersje bibliotek.") from error
 
 
 @lru_cache(maxsize=4)

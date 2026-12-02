@@ -87,17 +87,25 @@ def read_evaluation():
         ) from error
 
 
-@app.post("/api/v1/analyze", response_model=AnalysisResponse)
-def analyze_logs(request: AnalyzeRequest):
-    try:
-        result = analyze(request)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+def _save_analysis(result: AnalysisResponse):
     try:
         sqlite_repo.zapisz_analize(result.model_dump_json())
-    except sqlite3.Error as error:
+    except (sqlite3.Error, OSError) as error:
         raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
+
+
+def _analyze_and_save(request: AnalyzeRequest, *, source_line_numbers: list[int] | None = None):
+    try:
+        result = analyze(request, source_line_numbers=source_line_numbers)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    _save_analysis(result)
     return result
+
+
+@app.post("/api/v1/analyze", response_model=AnalysisResponse)
+def analyze_logs(request: AnalyzeRequest):
+    return _analyze_and_save(request)
 
 
 @app.post("/api/v1/analyze/model", response_model=AnalysisResponse)
@@ -111,14 +119,11 @@ def analyze_with_model_only(request: ModelPredictionRequest):
         lines = [",".join([item_id, *map(str, row)]) for item_id, row in zip(item_ids, request.feature_rows)]
     result = build_model_analysis(prediction.dataset, lines, prediction, item_ids, request.data_scope,
                                   inspect_messages=request.logs is not None)
-    try:
-        sqlite_repo.zapisz_analize(result.model_dump_json())
-    except sqlite3.Error as error:
-        raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
+    _save_analysis(result)
     return result
 
 
-app.include_router(build_file_import_router(analyze_logs))
+app.include_router(build_file_import_router(_analyze_and_save, _save_analysis))
 
 
 @app.get("/results/{analysis_id}", response_class=HTMLResponse, include_in_schema=False)

@@ -115,6 +115,9 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   Duży plik może więc zostać odrzucony wcześniej ze względu na liczbę lub długość wpisów.
   Puste wiersze są pomijane. Przekroczenie któregokolwiek limitu odrzuca całą paczkę;
   aplikacja nie obcina danych i nie zapisuje częściowej analizy.
+  W nowym imporcie `source_line` i numery źródeł wykrycia wskazują rzeczywiste
+  linie pliku, również gdy pominięto puste wiersze. Identyfikator zdarzenia jest
+  osobnym kluczem; jego końcówka nie musi być numerem linii pliku.
 - Plik trafia bezpośrednio z przeglądarki do `POST /api/v1/analyze/file`, bez
   `st.file_uploader` i bez kopiowania całego pliku do tekstu lub JSON w Streamlit.
   API czyta fragmentami, sprawdza rzeczywistą liczbę bajtów także bez `Content-Length`,
@@ -131,6 +134,7 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   pozostałych zbiorów. TraceBench przyjmuje CSV z nagłówkiem i maksymalnie
   100 wierszy w kolejności kolumn treningowych; identyfikatory TaskID muszą być
   niepuste i unikalne. Analiza i jej wykrycia są zapisywane.
+  CSV wymaga jednego rekordu na linię; wieloliniowe pola są odrzucane.
 - Wynik pokazuje wybrany model oraz ostrzega, gdy nie wszystkie dane zostały
   ocenione. Brak wskazania modelu nie dowodzi, że log jest prawidłowy.
 - Wyniki w Streamlit i na osobnej stronie `/results/{analysis_id}` mają niezależne
@@ -374,3 +378,5 @@ $env:PYTHONPATH = "$PWD\src"
 
 Testy korzystają z tymczasowych baz i odpowiedzi testowych; nie wywołują
 Ollamy ani nie zmieniają lokalnej historii raportów.
+Konfiguracja `pytest.ini` ogranicza wyszukiwanie do `tests/` i udostępnia pakiet
+z `src/`. Kontrakt API i scenariusze sprawdzenia opisano w [instrukcji JB](api-jb.md).

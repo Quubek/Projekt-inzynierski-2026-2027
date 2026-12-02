@@ -18,7 +18,6 @@ from log_analyzer.detection.model_inference import predict_with_model
 from log_analyzer.detection.model_registry import list_models
 from log_analyzer.detection.model_selection import detect_model
 from log_analyzer.parsing.file_input import LogFileReader, LogImportError, MAX_FILE_BYTES
-from log_analyzer.storage import sqlite_repo
 from log_analyzer.api.pages import dashboard_page
 
 
@@ -28,12 +27,14 @@ TRACE_CSV_MAX_BYTES = 10 * 1024 * 1024
 def _trace_request(lines: list[str], model_id: str, bytes_received: int) -> ModelPredictionRequest:
     if bytes_received > TRACE_CSV_MAX_BYTES:
         raise ValueError("CSV TraceBench może mieć maksymalnie 10 MB.")
-    reader = csv.reader(io.StringIO("\n".join(lines)))
+    reader = csv.reader(io.StringIO("\n".join(lines)), strict=True)
     header = next(reader, None)
     if not header or header[0] != "TaskID" or len(header) < 2:
         raise ValueError("CSV TraceBench musi zawierać nagłówek TaskID i kolumny cech.")
     rows, item_ids = [], []
     for row in reader:
+        if reader.line_num != len(rows) + 2:
+            raise ValueError("Każdy rekord CSV TraceBench musi mieścić się w jednej linii.")
         if len(row) != len(header):
             raise ValueError("Wiersz CSV ma inną liczbę kolumn niż nagłówek.")
         try:
@@ -60,7 +61,7 @@ def _default_model(source: str, models: list[dict]) -> dict | None:
                 compatible[0] if compatible else None)
 
 
-def build_file_import_router(analyze_and_save) -> APIRouter:
+def build_file_import_router(analyze_and_save, save_analysis) -> APIRouter:
     router = APIRouter()
 
     @router.get("/import", response_class=HTMLResponse, include_in_schema=False)
@@ -84,6 +85,8 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
     ):
         reader = LogFileReader()
         try:
+            options = AnalysisSourceOptions(log_format=log_format or "hdfs", source_timezone=source_timezone,
+                                            source_year=source_year, data_scope=data_scope)
             if declared_size := request.headers.get("content-length"):
                 try:
                     size = int(declared_size)
@@ -97,21 +100,24 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
             lines = reader.finish()
             if source == "auto" and log_format is not None:
                 # Jawny format parsera działa także bez dostępnych artefaktów modeli.
-                options = AnalysisSourceOptions(log_format=log_format, source_timezone=source_timezone,
-                                                source_year=source_year, data_scope=data_scope)
                 payload = AnalyzeRequest(logs=lines, model_id=model_id, **options.model_dump())
-                result = await run_in_threadpool(analyze_and_save, payload)
+                result = await run_in_threadpool(analyze_and_save, payload,
+                                                 source_line_numbers=reader.source_line_numbers)
                 return AnalysisImportResult(analysis_id=result.analysis_id, event_count=len(result.events),
                                             finding_count=len(result.findings))
             available_models = [item for item in list_models() if item["available"]]
             if source == "auto":
-                if lines[0].startswith("TaskID,") or lines[0] == "TaskID":
+                if model_id != "auto":
+                    selected = next((item for item in available_models if item["model_id"] == model_id), None)
+                elif lines[0].startswith("TaskID,") or lines[0] == "TaskID":
                     selected = _default_model("HDFS_v3 TraceBench", available_models)
                 else:
                     detected = detect_model(lines[:100], "raw")
                     selected = next((item for item in available_models
                                      if item["model_id"] == detected.get("model_id")), None)
                 if selected is None:
+                    if model_id != "auto":
+                        raise ValueError("Wybrany model jest nieznany lub jego artefakt jest niedostępny.")
                     raise ValueError("Nie rozpoznano dostępnego modelu dla tego pliku. Wybierz format ręcznie.")
             elif model_id == "auto":
                 selected = _default_model(source, available_models)
@@ -125,13 +131,16 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
             parser_format = "hdfs" if selected["input_type"] in {"hdfs_logs", "hdfs_event_sequences"} else (
                 "ssh" if selected_id == "ssh_outlier" else None
             )
+            if log_format is not None and log_format != parser_format:
+                raise ValueError("Wybrany format parsera nie odpowiada wejściu wskazanego modelu.")
             if source == "auto":
                 source = selected["dataset"]
             if parser_format:
                 options = AnalysisSourceOptions(log_format=parser_format, source_timezone=source_timezone,
                                                 source_year=source_year, data_scope=data_scope)
                 payload = AnalyzeRequest(logs=lines, model_id=selected_id, **options.model_dump())
-                result = await run_in_threadpool(analyze_and_save, payload)
+                result = await run_in_threadpool(analyze_and_save, payload,
+                                                 source_line_numbers=reader.source_line_numbers)
             else:
                 if selected["input_type"] == "trace_features":
                     prediction_request = _trace_request(lines, selected_id, reader.bytes_received)
@@ -139,13 +148,23 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
                     source_lines = lines[1:]
                     item_ids = prediction_request.item_ids
                 else:
-                    prediction_request = ModelPredictionRequest(model_id=selected_id, logs=lines)
+                    prediction_request = ModelPredictionRequest(model_id=selected_id, logs=lines, data_scope=data_scope)
                     prediction = await run_in_threadpool(predict_with_model, prediction_request)
                     source_lines = lines
                     item_ids = None
                 result = build_model_analysis(source, source_lines, prediction, item_ids,
-                                              inspect_messages=prediction_request.logs is not None)
-                await run_in_threadpool(sqlite_repo.zapisz_analize, result.model_dump_json())
+                                              data_scope=data_scope,
+                                              inspect_messages=prediction_request.logs is not None,
+                                              source_line_numbers=(reader.source_line_numbers[1:]
+                                                  if prediction_request.logs is None else reader.source_line_numbers))
+                if source_timezone is not None or source_year is not None:
+                    result.warnings.append(
+                        "Dla tego źródła nie zastosowano konfiguracji roku ani strefy czasowej. "
+                        "Wyodrębniony czas źródłowy pozostaje bez przeliczenia na UTC."
+                    )
+                await run_in_threadpool(save_analysis, result)
+        except csv.Error as error:
+            raise HTTPException(422, "Niepoprawna składnia CSV TraceBench.") from error
         except LogImportError as error:
             raise HTTPException(error.status_code, str(error)) from error
         except ValidationError as error:

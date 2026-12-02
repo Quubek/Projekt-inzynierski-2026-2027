@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -9,7 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_thunderbird_training_uses_disjoint_time_ranges_and_reports_skips(tmp_path):
+def test_thunderbird_training_uses_disjoint_time_ranges_and_reports_skips(tmp_path, monkeypatch):
+    # Proces treningowy również musi widzieć pakiet w układzie src/.
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(ROOT / "src"), os.environ.get("PYTHONPATH")])))
     def line(label, epoch, message):
         return f"{label} {epoch} 2005.11.10 node Nov 10 01:02:03 node/node {message}\n"
 
