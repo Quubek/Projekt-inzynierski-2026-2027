@@ -210,10 +210,23 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   Lista oferuje strony po 25, 50 lub 100 pozycji, domyślnie 50. Licznik całego zakresu
   (analizy lub wszystkich analiz) jest oddzielony od liczby dopasowań. Powrót ze
   szczegółów zachowuje zakres analizy, filtry i stronę.
-  Lista i szczegóły wykrycia pokazują numery wpisów źródłowych. Szczegóły zawierają
+  Lista pokazuje **Priorytet wstępny**, pochodzenie analizy (data utworzenia UTC,
+  format i skrócone ID), grupy oraz **Nr wpisów w analizie**. Numery są lokalne
+  dla paczki po pominięciu pustych wierszy; nie są globalnymi numerami ani fizycznymi
+  numerami linii pliku. Zaznaczenie wiersza pokazuje pełne ID analizy i grupy.
+  Szczegóły zawierają
   uzasadnienie, wartości progów, oryginalne logi i pobieranie źródeł JSON.
   Można wygenerować raport wykrycia i wrócić do niego ze szczegółów raportu.
   Nie ma statusów ręcznego przeglądu typu „Nowe”/„Zamknięte”.
+- Filtr **Analiza źródłowa** pozwala wybrać paczkę po dacie, formacie i ID.
+  Sekcja **Wyszukaj analizę źródłową** szuka ID lub formatu; przy ponad 100 wynikach
+  lista analiz jest stronicowana. Wejście z wyników konkretnej analizy ustawia jej zakres.
+  Brak zachowanej daty, formatu lub grupy jest jawnie oznaczany, bez zgadywania.
+- Szczegóły wykrycia pokazują analizę, grupy i lokalne numery wpisów, a przycisk
+  **Otwórz analizę źródłową** prowadzi do zapisanych wyników. **Powiązane raporty**
+  obejmują tylko raporty z jawnym odwołaniem do identyfikatora danego wskazania
+  (`finding` albo `findings`). Wspólne logi lub grupa nie wystarczają do przypisania raportu.
+  Listę można stronicować, otworzyć raport i wrócić do tego samego wykrycia.
 - **Ocena modeli** pokazuje dostępne artefakty z `models/`, ich wymagany format
   wejścia oraz dostępne metryki z `reports/model_metrics/`. Jeśli są też osobne
   wyniki eksperymentów, widok pokazuje Precision, Recall, F1, Accuracy, ROC AUC/AP
@@ -232,6 +245,20 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 - Tabela pokazuje czas utworzenia UTC, host, rodzaj, liczbę zdarzeń, opis skrócony
   do 150 znaków i skrócone ID. Po zaznaczeniu wiersza widać pełne ID oraz liczbę
   i pierwsze trzy grupy źródłowe. Pełny opis i identyfikatory pozostają w szczegółach.
+- **Priorytet wskazań** w historii oznacza najwyższy priorytet wskazań zapisanych
+  w danym raporcie, z podpowiedzią wyjaśniającą zakres. Raport bez dołączonych wyników
+  detekcji ma **Brak dołączonej oceny**, a dołączone wskazanie bez nadanego priorytetu
+  ma **Nie oceniono**. Priorytet nie jest wyprowadzany z tekstu Ollamy, poziomu logu
+  ani bieżącego wyniku modelu. Historia zachowuje ocenę ze swojego zapisu.
+- Szczegóły raportu pokazują najwyższy priorytet wstępny i liczebności wskazań według
+  priorytetów. Pole `finding` i lista `findings` są łączone bez podwójnego zliczania
+  tego samego ID. Lista **Wskazania dołączone do raportu** jest stronicowana; zaznaczenie
+  pozycji rozwija uzasadnienie, reguły i oryginalne logi zachowane w raporcie. Można
+  przejść do pełnych szczegółów wskazania lub analizy źródłowej. Powtarzające się
+  reguły w nagłówku raportu są prezentowane raz, z opisem swojej zapisanej wersji.
+- Priorytety mają spójne etykiety, pogrubienie i kolory: szary — nie oceniono,
+  niebieski — niski, żółty — średni, pomarańczowy — wysoki, czerwony — krytyczny.
+  Są oceną wstępną pomocną w ustaleniu kolejności sprawdzania wskazań.
 - Obie graniczne daty w interfejsie obejmują całe wybrane dni w UTC.
 - Liczniki dotyczą całego wyniku filtrowania, a nie tylko widocznej strony.
 - Zaznacz wiersz i kliknij **Otwórz raport**, aby przejść do osobnego ekranu.
@@ -248,6 +275,8 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 - API historii przyjmuje `query` (ID raportu lub grupy) i `report_kind`
   (`groups`, `findings`, `events`, `legacy`). Dotychczasowy `report_id_query`
   nadal działa jako filtr wyłącznie po ID raportu.
+  `finding_id` filtruje raporty jawnie zawierające dane wskazanie. Podsumowania
+  historii zawierają `highest_priority` i `priority_counts`, wyliczone z zapisanych wskazań.
 - W nowych raportach zakładka Podsumowanie ma stałe sekcje: Obserwacja,
   Powód wskazania, Ograniczenia oceny i Zalecane sprawdzenia. Zalecenia są numerowane przez UI.
   Starsze raporty zachowują oryginalne podsumowanie i rekomendację.
@@ -304,6 +333,8 @@ Odczyt szczegółów: `GET /api/v1/reports/{report_id}`.
 - `POST /api/v1/analyze/model` — analiza wybranym modelem ML (źródła bez parsera, np. TraceBench CSV);
   wynik jest zapisywany i zwraca ten sam `AnalysisResponse` z `analysis_id`.
 - `GET /api/v1/analyses/{analysis_id}` — odczytuje zapisaną analizę.
+- `GET /api/v1/analyses` — stronicowana lista metadanych analiz (`limit`, `offset`,
+  `query` po ID lub formacie), bez przesyłania wszystkich logów.
 - `GET /results/{analysis_id}` — wspólna strona HTML z wynikami (podsumowanie, wykrycia, grupy,
   wpisy, pobranie JSON i CSV); dane pobiera z `GET /api/v1/analyses/{analysis_id}`.
 - `POST /api/v1/analyses/{analysis_id}/reports` — przyjmuje `{"group_ids": ["...", "..."]}`,
@@ -313,6 +344,8 @@ Odczyt szczegółów: `GET /api/v1/reports/{report_id}`.
   zwraca zapisany raport (HTTP 201). Wymaga Ollamy.
 - `GET /api/v1/findings` — stronicowana lista, filtry: `analysis_id`, `priority`, `rule_id`, `query`,
   `source` (`rules` lub `ml`, oba uwzględniają `both`). Filtrowanie poprzedza zliczanie i stronicowanie.
+  Pole `origins` dołącza metadane pochodzenia i grupy dla wskazań z aktualnej strony,
+  bez przepisywania ich historycznych obiektów.
 - `GET /api/v1/findings/{finding_id}` — szczegóły zapisanego wskazania.
 - `GET /api/v1/evaluation` — odczytuje wyniki eksperymentów HD.
 

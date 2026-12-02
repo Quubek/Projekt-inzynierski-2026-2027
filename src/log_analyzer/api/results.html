@@ -26,7 +26,7 @@ table {border-collapse:collapse;width:100%;font-size:.88rem}
 th,td {padding:7px 9px;border-bottom:1px solid #334155;text-align:left;vertical-align:top}
 th {position:sticky;top:0;background:#1e293b;z-index:1} td.log {white-space:pre-wrap;min-width:340px;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:.82rem}
 .badge {padding:1px 8px;border-radius:999px;background:#334155;font-size:.78rem;white-space:nowrap}
-.badge.critical,.badge.high {background:#7f1d1d;color:#fecaca} .badge.medium {background:#78350f;color:#fde68a} .badge.low {background:#14532d;color:#bbf7d0}
+.badge.critical {background:#7f1d1d;color:#fecaca} .badge.high {background:#7c2d12;color:#fed7aa} .badge.medium {background:#713f12;color:#fef08a} .badge.low {background:#0c4a6e;color:#bae6fd}
 .badge.anomaly {background:#7f1d1d;color:#fecaca}
 details {margin-top:12px} summary {cursor:pointer;color:#38bdf8}
 pre {max-height:480px;overflow:auto;padding:12px;border:1px solid #475569;border-radius:8px;background:#111c31;font-size:.8rem}
@@ -239,13 +239,13 @@ function renderFindings() {
   const matching = result.findings.filter(item => source === 'all' || item.source === source || item.source === 'both');
   byId('findings-count').textContent = `(${matching.length} z ${result.findings.length})`;
   renderPagedTable('findings', [
-    {label: 'Nr loga', get: item => {
+    {label: 'Nr wpisów w analizie', get: item => {
       const lines = (item.source_lines || []).slice(0, 30).join(', ');
       return lines + ((item.source_lines || []).length > 30 ? ` … (+${item.source_lines.length - 30})` : '');
     }},
     {label: 'Wskazanie', get: item => item.title},
     {label: 'Źródło', get: item => sources[item.source] || item.source},
-    {label: 'Priorytet', get: item => badge(item.priority)},
+    {label: 'Priorytet wstępny', get: item => badge(item.priority)},
     {label: 'Reguły', get: item => (item.rule_ids || []).join(', ')},
     {label: 'Ocena ML', get: item => ['ml', 'both'].includes(item.source)
       ? scoreText(item.details?.score_type, item.details?.score_type === 'outlier_score' ? item.details?.score : item.score)

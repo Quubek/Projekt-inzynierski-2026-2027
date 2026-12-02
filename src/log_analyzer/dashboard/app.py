@@ -14,11 +14,12 @@ from log_analyzer.dashboard.api_client import ReportsApi, ReportsApiError
 from log_analyzer.dashboard.analysis import render_analysis
 from log_analyzer.dashboard.evaluation import render_evaluation
 from log_analyzer.dashboard.findings import render_finding_page, render_findings
-from log_analyzer.dashboard.rule_help import render_finding_rules, render_rule_legend
+from log_analyzer.dashboard.rule_help import render_rule_legend
 from log_analyzer.dashboard.rule_catalog import render_rule_catalog
 from log_analyzer.detection.catalog import finding_title
 from log_analyzer.dashboard.navigation import VIEWS, navigate, render_navigation
-from log_analyzer.dashboard.presentation import REPORT_KINDS, report_host, short_report_description
+from log_analyzer.dashboard.presentation import REPORT_KINDS, report_host, short_report_description, priority_table, priority_text
+from log_analyzer.dashboard.report_findings import render_report_findings, render_report_priority, render_report_rules
 from log_analyzer.dashboard.report_flow import render_report_preview
 from log_analyzer.dashboard.report_notes import render_report_notes
 
@@ -114,12 +115,8 @@ def render_report(report: RaportZdarzen) -> None:
         f"Host: {report_host(report)} · Zdarzenia: {report.liczba_zdarzen} · "
         f"Utworzono: {format_time(report.created_at)}"
     )
-    if report.findings:
-        for finding in report.findings:
-            st.text(finding_title(finding))
-            render_finding_rules(finding)
-    elif report.finding:
-        render_finding_rules(report.finding)
+    render_report_priority(report)
+    render_report_rules(report)
     render_report_notes(report)
     summary, sources, metadata = st.tabs(["Podsumowanie", "Zdarzenia źródłowe", "Dane raportu"])
     with summary:
@@ -149,6 +146,7 @@ def render_report(report: RaportZdarzen) -> None:
             with st.container(border=True):
                 st.subheader("Rekomendacja modelu")
                 st.text(report.tresc.rekomendacja)
+        render_report_findings(report)
     with sources:
         st.subheader("Oryginalne logi")
         st.caption("Identyfikatory i treść zdarzeń wykorzystanych w raporcie.")
@@ -273,6 +271,7 @@ def render_history() -> None:
                 f"z {history.total}. Zaznacz wiersz i kliknij „Otwórz raport”."
             )
             rows = [{
+                "Priorytet wskazań": priority_text(item.highest_priority),
                 "Utworzono (UTC)": format_time(item.created_at),
                 "Host": report_host(item),
                 "Rodzaj raportu": REPORT_KINDS[item.report_kind],
@@ -283,9 +282,10 @@ def render_history() -> None:
             ids = ":".join(str(item.report_id) for item in history.reports)
             table_key = hashlib.sha256(f"{fingerprint}:{page}:{ids}".encode()).hexdigest()[:16]
             table = st.dataframe(
-                rows, hide_index=True, width="stretch", on_select="rerun",
+                priority_table(rows, "Priorytet wskazań"), hide_index=True, width="stretch", on_select="rerun",
                 selection_mode="single-row", key=f"reports_{table_key}",
                 column_config={
+                    "Priorytet wskazań": st.column_config.TextColumn(width="medium", help="Najwyższy priorytet wskazań zapisanych w raporcie. Ocena wstępna; raport bez dołączonych wskazań nie otrzymuje priorytetu."),
                     "Liczba zdarzeń": st.column_config.NumberColumn(format="%d", width="small"),
                     "Krótki opis": st.column_config.TextColumn(width="large"),
                     "ID": st.column_config.TextColumn(width="small"),

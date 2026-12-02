@@ -199,11 +199,30 @@ class Finding(BaseModel):
     rule_definitions: list[RuleDefinition] = Field(default_factory=list)
 
 
+class AnalysisSummary(BaseModel):
+    analysis_id: str
+    created_at: datetime | None = None
+    log_format: str | None = None
+
+
+class AnalysisHistory(BaseModel):
+    analyses: list[AnalysisSummary]
+    total: int = Field(ge=0)
+    limit: int
+    offset: int
+
+
+class FindingOrigin(BaseModel):
+    analysis: AnalysisSummary | None = None
+    group_ids: list[str] = Field(default_factory=list)
+
+
 class FindingHistory(BaseModel):
     findings: list[Finding]
     total: int
     limit: int
     offset: int
+    origins: dict[str, FindingOrigin] = Field(default_factory=dict)
 
 
 class AnalysisResponse(BaseModel):
@@ -345,6 +364,8 @@ class ReportSummary(BaseModel):
     podsumowanie: str = ""
     report_kind: Literal["groups", "findings", "events", "legacy"] = "legacy"
     group_ids: list[str] = Field(default_factory=list)
+    highest_priority: Literal["unassessed", "low", "medium", "high", "critical"] | None = None
+    priority_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class ReportHistory(BaseModel):

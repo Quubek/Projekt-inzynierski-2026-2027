@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from log_analyzer.reporting.metadata import event_group_index, finding_groups, priority_summary
 
 
 KATALOG_PROJEKTU = Path(__file__).resolve().parents[3]
@@ -78,7 +79,7 @@ def pobierz_analize(analysis_id: str) -> str | None:
 
 
 def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rule_id=None, query=None, source=None) -> dict:
-    result = {"findings": [], "total": 0, "limit": limit, "offset": offset}
+    result = {"findings": [], "total": 0, "limit": limit, "offset": offset, "origins": {}}
     if not SCIEZKA_BAZY.is_file():
         return result
     conditions, params = [], []
@@ -108,6 +109,44 @@ def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rul
             [*params, limit, offset],
         ).fetchall()
         result["findings"] = [json.loads(row[0]) for row in rows]
+        analysis_ids = list(dict.fromkeys(item["analysis_id"] for item in result["findings"]))
+        analyses, indexes = {}, {}
+        if analysis_ids and connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='analizy'").fetchone():
+            records = connection.execute(
+                "SELECT analysis_id, created_at, json_extract(analiza_json, '$.log_format'), "
+                "json_extract(analiza_json, '$.groups') FROM analizy WHERE analysis_id IN ("
+                + ",".join("?" for _ in analysis_ids) + ")", analysis_ids,
+            ).fetchall()
+            for record in records:
+                analyses[record[0]] = {"analysis_id": record[0], "created_at": record[1], "log_format": record[2]}
+                indexes[record[0]] = event_group_index(json.loads(record[3] or "[]") or [])
+        for finding in result["findings"]:
+            result["origins"][finding["finding_id"]] = {
+                "analysis": analyses.get(finding["analysis_id"]),
+                "group_ids": finding_groups(finding, indexes.get(finding["analysis_id"], {})),
+            }
+    return result
+
+
+def pobierz_liste_analiz(*, limit=100, offset=0, query=None):
+    result = {"analyses": [], "total": 0, "limit": limit, "offset": offset}
+    if not SCIEZKA_BAZY.is_file():
+        return result
+    with closing(sqlite3.connect(SCIEZKA_BAZY.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='analizy'").fetchone():
+            return result
+        where, params = "", []
+        if query:
+            where = " WHERE instr(lower(analysis_id), lower(?)) > 0 OR instr(lower(coalesce(json_extract(analiza_json, '$.log_format'), '')), lower(?)) > 0"
+            params = [query, query]
+        connection.execute("BEGIN")
+        result["total"] = connection.execute("SELECT COUNT(*) FROM analizy" + where, params).fetchone()[0]
+        rows = connection.execute(
+            "SELECT analysis_id, created_at, json_extract(analiza_json, '$.log_format') FROM analizy"
+            + where + " ORDER BY julianday(created_at) DESC, analysis_id DESC LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        ).fetchall()
+        result["analyses"] = [{"analysis_id": row[0], "created_at": row[1], "log_format": row[2]} for row in rows]
     return result
 
 
@@ -195,6 +234,7 @@ def pobierz_historie_raportow(
     report_id_query: str | None = None,
     query: str | None = None,
     report_kind: str | None = None,
+    finding_id: str | None = None,
     created_from: str | None = None,
     created_before: str | None = None,
 ) -> dict:
@@ -224,6 +264,11 @@ def pobierz_historie_raportow(
     if report_kind:
         conditions.append("(" + _REPORT_KIND_SQL + ") = ?")
         parameters.append(report_kind)
+    if finding_id:
+        conditions.append("(json_extract(raport_json, '$.finding.finding_id') = ? OR EXISTS "
+                          "(SELECT 1 FROM json_each(raport_json, '$.findings') AS attached "
+                          "WHERE json_extract(attached.value, '$.finding_id') = ?))")
+        parameters.extend([finding_id, finding_id])
     if created_from:
         conditions.append("julianday(created_at) >= julianday(?)")
         parameters.append(created_from)
@@ -275,5 +320,6 @@ def pobierz_historie_raportow(
             "podsumowanie": report.get("tresc", {}).get("obserwacja") or report.get("tresc", {}).get("podsumowanie", ""),
             "report_kind": row["report_kind"],
             "group_ids": _report_group_ids(report),
+            **priority_summary(report),
         })
     return history

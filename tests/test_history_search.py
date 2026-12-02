@@ -105,7 +105,7 @@ def test_history_ui_shows_types_short_descriptions_and_group_preview(reports, mo
     assert page.text_input(key="filter_id").label.startswith("Szukaj raportu")
     assert "Filtry dodatkowe" in [item.label for item in page.expander]
     table = page.dataframe[0].value
-    assert list(table.columns) == ["Utworzono (UTC)", "Host", "Rodzaj raportu", "Liczba zdarzeń", "Krótki opis", "ID"]
+    assert list(table.columns) == ["Priorytet wskazań", "Utworzono (UTC)", "Host", "Rodzaj raportu", "Liczba zdarzeń", "Krótki opis", "ID"]
     assert max(map(len, table["Krótki opis"])) <= 150
     page.text_input(key="filter_id").set_value("blk_100").run()
     assert len(page.dataframe[0].value) == 2

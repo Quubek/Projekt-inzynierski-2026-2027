@@ -15,7 +15,7 @@ from ollama import ResponseError
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GenerateReportRequest,
+    AnalysisHistory, AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GenerateReportRequest,
     ModelCatalogResponse, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest,
     ModelPredictionResponse, RaportZdarzen, ReportHistory,
 )
@@ -139,6 +139,15 @@ def read_analysis(analysis_id: UUID):
     return result
 
 
+@app.get("/api/v1/analyses", response_model=AnalysisHistory)
+def list_analyses(limit: int = Query(default=100, ge=1, le=100), offset: int = Query(default=0, ge=0),
+                  query: str | None = Query(default=None, max_length=512)):
+    try:
+        return AnalysisHistory.model_validate(sqlite_repo.pobierz_liste_analiz(limit=limit, offset=offset, query=query.strip() if query else None))
+    except (sqlite3.Error, ValueError) as error:
+        raise HTTPException(status_code=503, detail="Nie można odczytać listy analiz.") from error
+
+
 @app.get("/api/v1/findings", response_model=FindingHistory)
 def list_findings(
     limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0),
@@ -210,6 +219,7 @@ def list_reports(
     report_id_query: str | None = Query(default=None, max_length=64),
     query: str | None = Query(default=None, max_length=512),
     report_kind: Literal["groups", "findings", "events", "legacy"] | None = None,
+    finding_id: UUID | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
 ):
@@ -224,6 +234,7 @@ def list_reports(
             limit=limit, offset=offset, host=host, unknown_host=unknown_host,
             report_id_query=report_id_query.strip() if report_id_query else None,
             query=query.strip() if query else None, report_kind=report_kind,
+            finding_id=str(finding_id) if finding_id else None,
             created_from=created_from.astimezone(timezone.utc).isoformat() if created_from else None,
             created_before=created_before.astimezone(timezone.utc).isoformat() if created_before else None,
         ))

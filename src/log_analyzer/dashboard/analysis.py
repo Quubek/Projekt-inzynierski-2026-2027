@@ -21,7 +21,7 @@ from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
 from log_analyzer.dashboard.navigation import navigate
 from log_analyzer.dashboard.report_flow import render_report_selection
-from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, FINDING_SOURCE_FILTERS, event_time, ml_group_text, finding_source_matches
+from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, FINDING_SOURCE_FILTERS, event_time, ml_group_text, finding_source_matches, priority_table, priority_text
 from log_analyzer.dashboard.pagination import page_controls
 from log_analyzer.dashboard.feedback import working_message
 from log_analyzer.parsing.addresses import addresses_for_event, all_addresses
@@ -131,8 +131,9 @@ def render_analysis_result(result: AnalysisResponse) -> None:
         start, size, _ = page_controls(len(matching), f"analysis_findings_{result.analysis_id}", source)
         if matching:
             from log_analyzer.detection.catalog import finding_title
-            st.dataframe([{"Wskazanie": finding_title(item), "Źródło": {"rules": "Reguły", "ml": "Model ML", "both": "Reguły + model"}[item.source],
+            st.dataframe(priority_table([{"Priorytet wstępny": priority_text(item.priority), "Wskazanie": finding_title(item), "Źródło": {"rules": "Reguły", "ml": "Model ML", "both": "Reguły + model"}[item.source],
                            "Zdarzenia": len(item.event_ids), "Uzasadnienie": item.reason} for item in matching[start:start + size]],
+                         "Priorytet wstępny"),
                          hide_index=True, width="stretch")
         else:
             st.info("Brak wyników dla wybranych filtrów.")

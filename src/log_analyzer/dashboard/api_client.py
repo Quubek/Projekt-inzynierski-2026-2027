@@ -4,7 +4,7 @@ import httpx
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, ModelCatalogResponse,
+    AnalysisHistory, AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, ModelCatalogResponse,
     ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest, RaportZdarzen, ReportHistory,
 )
 
@@ -136,6 +136,13 @@ class ReportsApi:
             return FindingHistory.model_validate(self._request("GET", "/api/v1/findings", params=params))
         except ValidationError as error:
             raise ReportsApiError("Lista wykryć nie ma wymaganej struktury.") from error
+
+
+    def analyses(self, **params) -> AnalysisHistory:
+        try:
+            return AnalysisHistory.model_validate(self._request("GET", "/api/v1/analyses", params=params))
+        except ValidationError as error:
+            raise ReportsApiError("Lista analiz nie ma wymaganej struktury.") from error
 
     def finding(self, finding_id: str) -> Finding:
         try:
