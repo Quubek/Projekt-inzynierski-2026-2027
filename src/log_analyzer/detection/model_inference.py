@@ -18,10 +18,11 @@ from log_analyzer.contracts import (
     ModelPredictionItem,
     ModelPredictionRequest,
     ModelPredictionResponse,
+    ModelUnscoredItem,
 )
 from log_analyzer.detection.model_registry import get_available_model, list_models, model_dir
-from log_analyzer.detection.thunderbird import parse_thunderbird_line
-from log_analyzer.parsing.parser import group_events, parse_logs
+from log_analyzer.detection.thunderbird import parse_thunderbird_line, unlabeled_thunderbird_line
+from log_analyzer.parsing.parser import BGL, group_events, parse_logs
 
 
 _UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f-]{27,}\b", re.I)
@@ -73,8 +74,10 @@ def _event_id(message: str) -> str | None:
 
 
 def _prediction_result(artifact, text: str, *, vectorizer=None) -> tuple[str, float | None, str]:
+    threshold = None
     if isinstance(artifact, dict):
         vectorizer = vectorizer or artifact.get("vectorizer")
+        threshold = artifact.get("decision_threshold")
         classifier = artifact.get("classifier")
         if classifier is None:
             classifier = artifact.get("pipeline")
@@ -116,6 +119,13 @@ def _prediction_result(artifact, text: str, *, vectorizer=None) -> tuple[str, fl
         score = float(prediction == 1)
         score_type = "binary_prediction"
 
+    if threshold is not None:
+        if (not isinstance(threshold, (float, int)) or not math.isfinite(threshold)
+                or not 0 <= threshold <= 1 or score_type != "probability" or 1 not in classes):
+            raise ValueError("Artefakt zawiera niepoprawny próg klasyfikacji.")
+        prediction = int(score >= threshold)
+        score_type = "uncalibrated_model_score"
+
     if prediction == 1:
         return "anomaly", score, score_type
     if prediction == 0:
@@ -124,15 +134,17 @@ def _prediction_result(artifact, text: str, *, vectorizer=None) -> tuple[str, fl
 
 
 def _make_response(spec: dict, predictions: list[ModelPredictionItem], input_count: int,
-                   warnings: list[str] | None = None) -> ModelPredictionResponse:
+                   warnings: list[str] | None = None,
+                   unscored_items: list[ModelUnscoredItem] | None = None) -> ModelPredictionResponse:
     anomaly_labels = {"anomaly", "alert", "failure"}
     return ModelPredictionResponse(
         model_id=spec["model_id"], title=spec["title"], dataset=spec["dataset"],
         task=spec["task"], training_type=spec["training_type"],
-        detection_status="partial" if len(predictions) < input_count else "completed",
+        detection_status="partial" if len(predictions) < input_count or unscored_items else "completed",
         input_count=input_count, predicted_count=len(predictions),
         anomaly_count=sum(item.label in anomaly_labels for item in predictions),
         predictions=predictions, note=spec["note"], warnings=warnings or [],
+        unscored_items=unscored_items or [],
     )
 
 
@@ -154,30 +166,52 @@ def _predict_lines(spec: dict, artifact, logs: list[str]) -> ModelPredictionResp
     input_type = spec["input_type"]
     predictions = []
     warnings = []
+    unscored_items = []
     for index, raw in enumerate(logs, start=1):
         text = raw
-        if spec["model_id"] == "bgl_alert":
+        if input_type == "bgl_line":
             fields = raw.strip().split(maxsplit=6)
-            if len(fields) < 7:
+            if len(fields) < 7 or not BGL.fullmatch(raw.strip()):
                 warnings.append(f"Pominięto linię {index}: nie odpowiada formatowi BGL.")
+                unscored_items.append(ModelUnscoredItem(
+                    item_id=f"linia {index}", scope="line", source_lines=[index],
+                    reason="Wpis nie odpowiada formatowi BGL wymaganemu przez model.",
+                ))
                 continue
             text = fields[6]
-        elif spec["model_id"] == "thunderbird_alert":
+        elif input_type == "thunderbird_line":
             parsed = parse_thunderbird_line(raw)
             if parsed is None:
                 warnings.append(f"Pominięto linię {index}: nie odpowiada formatowi Thunderbird.")
+                unscored_items.append(ModelUnscoredItem(
+                    item_id=f"linia {index}", scope="line", source_lines=[index],
+                    reason="Wpis nie odpowiada formatowi Thunderbird wymaganemu przez model.",
+                ))
                 continue
             text = parsed[2]
+        elif input_type == "thunderbird_outlier_line":
+            unlabeled = unlabeled_thunderbird_line(raw)
+            if unlabeled is None:
+                warnings.append(f"Pominięto linię {index}: nie odpowiada formatowi Thunderbird.")
+                unscored_items.append(ModelUnscoredItem(
+                    item_id=f"linia {index}", scope="line", source_lines=[index],
+                    reason="Wpis nie odpowiada formatowi Thunderbird wymaganemu przez model.",
+                ))
+                continue
+            text = normalize_line(unlabeled)
         elif input_type == "raw_line":
             text = normalize_line(raw)
         try:
             label, score, score_type = _prediction_result(artifact, text)
         except NoKnownFeaturesError as error:
             warnings.append(f"Pominięto linię {index}: {error}")
+            unscored_items.append(ModelUnscoredItem(
+                item_id=f"linia {index}", scope="line", source_lines=[index], reason=str(error),
+            ))
             continue
-        if spec["model_id"] in {"bgl_alert", "thunderbird_alert"}:
+        if input_type in {"bgl_line", "thunderbird_line"}:
             label = "alert" if label == "anomaly" else "no_alert"
-        if spec["model_id"] == "thunderbird_alert":
+        if input_type == "thunderbird_line" or spec["model_id"] == "bgl_alert_loghub20_train_only":
             score_type = "uncalibrated_model_score"
         predictions.append(ModelPredictionItem(
             item_id=f"linia {index}", label=label, priority=_prediction_priority(label, score, score_type),
@@ -188,10 +222,25 @@ def _predict_lines(spec: dict, artifact, logs: list[str]) -> ModelPredictionResp
         warnings.append("Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii.")
     if spec["model_id"] == "thunderbird_outlier":
         warnings.append("Podczas treningu tekst zawierał kolumnę etykiety LogHub; wynik może od niej zależeć.")
-    if spec["model_id"] == "thunderbird_alert":
+    if input_type == "thunderbird_outlier_line":
+        warnings.append(
+            "Model eksperymentalny bez etykiety w treningu i predykcji: w teście nie wskazał "
+            "żadnego z 258 alertów. Nie używaj go jako detektora tych alertów."
+        )
+    if input_type == "thunderbird_line":
         warnings.append("Wynik jest eksperymentalną klasyfikacją etykiet LogHub, nie potwierdzonym incydentem. Score nie jest skalibrowany.")
-    response = _make_response(spec, predictions, len(logs), warnings)
-    if spec["model_id"] == "thunderbird_alert":
+    if spec["model_id"] == "bgl_alert_loghub20_train_only":
+        warnings.append(
+            "Model eksperymentalny BGL: wagi klas wyznaczono z treningu, ale test pochodzi "
+            "z tego samego zbioru i może zawierać powtarzające się wzorce. Score nie jest skalibrowany."
+        )
+    if spec["model_id"] == "thunderbird_alert_loghub20_recall":
+        warnings.append(
+            "W teście 252 z 258 alertów powtarzały tekst próbki treningowej; "
+            "z 6 pozostałych wykryto 1. Model może przeoczyć nowe kategorie."
+        )
+    response = _make_response(spec, predictions, len(logs), warnings, unscored_items)
+    if input_type in {"thunderbird_line", "thunderbird_outlier_line"} or spec["model_id"] == "bgl_alert_loghub20_train_only":
         response.evaluation_mode = "experimental"
     return response
 
@@ -203,12 +252,29 @@ def _predict_hdfs_blocks(spec: dict, artifact, logs: list[str]) -> ModelPredicti
     events_by_id = {event.event_id: event for event in events}
     predictions = []
     warnings = []
+    unscored_items = [
+        ModelUnscoredItem(
+            item_id=f"linia {event.source_line}", scope="line", source_lines=[event.source_line],
+            reason="Wpis nie zawiera BlockID wymaganego przez model HDFS.",
+        )
+        for event in events if not event.block_ids and event.source_line is not None
+    ]
     unknown_template_count = 0
     missing_blocks = sum(not event.block_ids for event in events)
     for group in groups:
-        members = [events_by_id[event_id] for event_id in group.event_ids]
-        members = [event for event in members
+        group_members = [events_by_id[event_id] for event_id in group.event_ids]
+        members = [event for event in group_members
                    if event.block_ids and event.block_ids[0] == group.group_id]
+        if members:
+            unscored_items.extend(
+                ModelUnscoredItem(
+                    item_id=f"linia {event.source_line} / {group.group_id}", scope="group_input",
+                    source_lines=[event.source_line],
+                    reason="Wpis pominięto dla tego bloku: model używa tylko pierwszego BlockID w wierszu.",
+                )
+                for event in group_members
+                if event.block_ids and event.block_ids[0] != group.group_id and event.source_line is not None
+            )
         sequence = []
         source_lines = []
         for event in members:
@@ -219,12 +285,26 @@ def _predict_hdfs_blocks(spec: dict, artifact, logs: list[str]) -> ModelPredicti
                     source_lines.append(event.source_line)
             else:
                 unknown_template_count += 1
+                if event.source_line is not None:
+                    unscored_items.append(ModelUnscoredItem(
+                        item_id=f"linia {event.source_line}", scope="line", source_lines=[event.source_line],
+                        reason="Wpis nie pasuje do szablonów zdarzeń HDFS wymaganych przez model.",
+                    ))
         if not sequence:
+            unscored_items.append(ModelUnscoredItem(
+                item_id=group.group_id, scope="group",
+                source_lines=[event.source_line for event in group_members if event.source_line is not None],
+                reason=("Brak dopasowanych zdarzeń dla tego bloku."
+                        if members else "Model przypisuje wpis tylko do pierwszego BlockID w wierszu."),
+            ))
             continue
         try:
             label, score, score_type = _prediction_result(artifact, " ".join(sequence))
         except NoKnownFeaturesError as error:
             warnings.append(f"Pominięto grupę {group.group_id}: {error}")
+            unscored_items.append(ModelUnscoredItem(
+                item_id=group.group_id, scope="group", source_lines=source_lines, reason=str(error),
+            ))
             continue
         predictions.append(ModelPredictionItem(
             item_id=group.group_id, label=label, priority=_prediction_priority(label, score, score_type), score=score,
@@ -235,9 +315,14 @@ def _predict_hdfs_blocks(spec: dict, artifact, logs: list[str]) -> ModelPredicti
     if unknown_template_count:
         warnings.append(f"Nie dopasowano {unknown_template_count} linii do szablonów HDFS_v1; pominięto je w sekwencjach.")
     warnings.append("Cechy E1–E29 są mapowane z szablonów Loghub HDFS_v1. Wynik zależy od poprawności tego dopasowania.")
+    if spec["model_id"] == "hdfs_v1_loghub20_logreg":
+        warnings.append(
+            "Model eksperymentalny Loghub 2.0: próg wybrano na zbalansowanej walidacji; "
+            "score nie jest skalibrowanym prawdopodobieństwem, a test nie obejmuje niezależnego systemu."
+        )
     if spec["model_id"].endswith("linearsvc"):
         warnings.append("Score LinearSVC jest orientacyjnym przeliczeniem marginesu na zakres 0–1, nie kalibrowanym prawdopodobieństwem.")
-    response = _make_response(spec, predictions, len(groups), warnings)
+    response = _make_response(spec, predictions, len(groups), warnings, unscored_items)
     if not groups or unknown_template_count or missing_blocks:
         response.detection_status = "partial"
     return response
@@ -246,7 +331,13 @@ def _predict_hdfs_blocks(spec: dict, artifact, logs: list[str]) -> ModelPredicti
 def _predict_hadoop_application(spec: dict, artifact, logs: list[str]) -> ModelPredictionResponse:
     pipeline = artifact.get("pipeline") if isinstance(artifact, dict) else artifact
     text = " ".join(normalize_line(line) for line in logs)
-    label, score, score_type = _prediction_result(pipeline, text)
+    try:
+        label, score, score_type = _prediction_result(pipeline, text)
+    except NoKnownFeaturesError as error:
+        return _make_response(spec, [], 1, [f"Nie oceniono aplikacji/job: {error}"], [
+            ModelUnscoredItem(item_id="aplikacja/job", scope="group", reason=str(error),
+                              source_lines=list(range(1, len(logs) + 1))),
+        ])
     result = ModelPredictionItem(
         item_id="aplikacja/job", label=label, priority=_prediction_priority(label, score, score_type), score=score,
         score_type=score_type, event_count=len(logs),

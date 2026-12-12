@@ -18,10 +18,19 @@ HDFS = re.compile(
 SSH = re.compile(
     r"^(?P<date>[A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2}|"
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?) "
-    r"(?P<host>\S+) (?P<component>sshd)\[(?P<pid>\d+)\]: (?P<message>.+)$"
+    r"(?P<host>\S+) (?P<component>sshd)(?:\[(?P<pid>\d+)\])?: (?P<message>.+)$"
 )
 BLOCK = re.compile(r"blk_-?\d+")
 IP = r"(?:\d{1,3}\.){3}\d{1,3}"
+BGL = re.compile(
+    r"^\S+\s+\d{9,}\s+\d{4}\.\d{2}\.\d{2}\s+(?P<host>\S+)\s+"
+    r"(?P<time>\d{4}-\d{2}-\d{2}-\d{2}\.\d{2}\.\d{2}(?:\.\d+)?)\s+"
+    r"\S+\s+(?P<facility>\S+)\s+(?P<component>\S+)\s+(?P<level>\S+)\s+(?P<message>.+)$"
+)
+HDFS_REPLICATION_TARGETS = re.compile(
+    rf"^(BLOCK\* ask {IP}:\d+ to replicate blk_-?\d+ to datanode\(s\))"
+    rf"(?:\s+{IP}:\d+)+$"
+)
 SSH_LOGIN = re.compile(
     r"^(?P<status>Failed|Accepted) (?P<method>password|publickey|keyboard-interactive|hostbased|gssapi-with-mic) "
     r"for (?:(?P<invalid>invalid user) )?(?P<user>\S+) from (?P<source_ip>\S+)"
@@ -63,15 +72,24 @@ def event_details(message: str, log_format: str) -> tuple[str, dict[str, str]]:
     if request:
         parameters.update(request.groupdict())
         return "block_delete_request" if request["operation"] == "delete" else "block_replicate_request", parameters
+    integrity_message = re.sub(
+        r"\bno\s+corruption\s+(?:detected|found)\b|\bchecksum error resolved successfully\b",
+        "", message, flags=re.I,
+    )
     integrity_error = (
-        re.search(r"corrupt(?:ed|ion)?|verification failed|invalid block", message, re.I)
-        or re.search(r"checksum.{0,40}(?:mismatch|failed|error|invalid)|(?:mismatch|failed|error).{0,40}checksum", message, re.I)
+        re.search(r"corrupt(?:ed|ion)?|verification failed|invalid block", integrity_message, re.I)
+        or re.search(r"checksum.{0,40}(?:mismatch|failed|error|invalid)|(?:mismatch|failed|error).{0,40}checksum", integrity_message, re.I)
     )
     if integrity_error:
         return "block_integrity_failure", parameters
-    if (re.search(r"\b(?:exception|failed|failure|timeout|timed out)\b", message, re.I)
+    explicit_failure = re.search(
+        r"^(?:unexpected error trying to delete block|error (?:transferring|reading|writing|replicating) block|"
+        r"connection refused while replicating block)\b", message, re.I,
+    )
+    if (explicit_failure or (
+            re.search(r"\b(?:exception|failed|failure|timeout|timed out)\b", message, re.I)
             and re.search(r"\b(?:block|blk_-?\d+|transfer|replicat|packetresponder)\b", message, re.I)
-            and not re.search(r"Got exception while serving", message, re.I)):
+            and not re.search(r"Got exception while serving", message, re.I))):
         return "block_operation_failure", parameters
     categories = [
         ("Got exception while serving", "block_serving_exception"), ("Served block", "block_served"),
@@ -121,19 +139,28 @@ def _parse_time(fields: dict, log_format: str, zone_name: str | None, year: int 
     return raw_time, local_text, None, "unknown", "missing_timezone"
 
 
-def parse_logs(
-    lines: list[str], log_format: str, analysis_id: str, *,
-    source_timezone: str | None = None, source_year: int | None = None,
-):
-    # Osobny miner dla paczki: brak wspolnego zmiennego stanu miedzy zadaniami.
+def _template_miner(similarity: float, *, bgl: bool = False):
     config = TemplateMinerConfig()
     config.profiling_enabled = False
+    config.drain_sim_th = similarity
     config.masking_instructions = [
         MaskingInstruction(r"blk_-?\d+", "BLOCK"),
         MaskingInstruction(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "IP"),
         MaskingInstruction(r"\b\d+\b", "NUM"),
     ]
-    miner = TemplateMiner(config=config)
+    if bgl:
+        config.masking_instructions.insert(0, MaskingInstruction(
+            r"(?i)(?:(?<=\biar\s)|(?<=\bdear\s)|(?<=\baddress:\s))(?:0x)?[0-9a-f]{6,16}\b",
+            "ADDR",
+        ))
+    return TemplateMiner(config=config)
+
+
+def parse_logs(
+    lines: list[str], log_format: str, analysis_id: str, *,
+    source_timezone: str | None = None, source_year: int | None = None,
+):
+    miner = _template_miner(0.6 if log_format == "hdfs" else 0.7)
     parsed = []
     for index, raw in enumerate(lines, start=1):
         match = (HDFS if log_format == "hdfs" else SSH).fullmatch(raw)
@@ -145,8 +172,9 @@ def parse_logs(
             time_data = _parse_time(fields, log_format, source_timezone, source_year)
         except ValueError as error:
             raise ValueError(f"Wpis {index}: niepoprawna data lub czas.") from error
-        result = miner.add_log_message(message)
-        parameters = {key: fields[key] for key in ("pid", "level") if key in fields}
+        template_input = HDFS_REPLICATION_TARGETS.sub(r"\1 <TARGETS>", message) if log_format == "hdfs" else message
+        result = miner.add_log_message(template_input)
+        parameters = {key: fields[key] for key in ("pid", "level") if fields.get(key) is not None}
         category, extracted = event_details(message, log_format)
         parameters.update(extracted)
         addresses = extract_addresses(message, category, parameters, fields.get("host"))
@@ -170,6 +198,35 @@ def parse_logs(
             **addresses,
         ))
     return events
+
+
+def parse_bgl_logs(lines: list[str], analysis_id: str) -> tuple[list[NormalizedEvent], int]:
+    miner = _template_miner(0.7, bgl=True)
+    parsed = []
+    for index, raw in enumerate(lines, start=1):
+        match = BGL.fullmatch(raw)
+        if match is None:
+            parsed.append((index, raw, None, None))
+        else:
+            fields = match.groupdict()
+            cluster_id = miner.add_log_message(fields["message"])["cluster_id"]
+            parsed.append((index, raw, fields, cluster_id))
+    events = []
+    for index, raw, fields, cluster_id in parsed:
+        if fields is None:
+            events.append(NormalizedEvent(
+                event_id=f"{analysis_id}:{index}", source_line=index, raw=raw,
+                component="BGL", message=raw, template=raw, template_id=-index,
+            ))
+            continue
+        events.append(NormalizedEvent(
+            event_id=f"{analysis_id}:{index}", source_line=index, raw=raw,
+            timestamp_raw=fields["time"], host=fields["host"],
+            component=f'{fields["facility"]} {fields["component"]}',
+            log_level=fields["level"], message=fields["message"],
+            template=miner.drain.id_to_cluster[cluster_id].get_template(), template_id=cluster_id,
+        ))
+    return events, sum(fields is None for _, _, fields, _ in parsed)
 
 
 def group_events(events: list[NormalizedEvent], log_format: str) -> list[EventGroup]:

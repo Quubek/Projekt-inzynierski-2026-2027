@@ -1,0 +1,123 @@
+{
+  "dataset": "Loghub 2.0 Thunderbird",
+  "source_prefix_sha256": "a276905e7517a7d2c1d658490a0f27919c666045c3454ba695a5e77f79e9cbfe",
+  "baseline_sha256": "e714d24abf1c2c29c3b0ce3680a9dd25de14dfe5753f6e9a759cfe101d0a4645",
+  "train_lines_inclusive": [
+    1,
+    12000000
+  ],
+  "train_stride": 200,
+  "train_sample_rows": 60000,
+  "test_lines_inclusive": [
+    12000001,
+    16601745
+  ],
+  "test_normal_stride": 100,
+  "test_population_categories": {
+    "-": 4601487,
+    "EXT_FS": 199,
+    "SCSI": 47,
+    "MPT": 4,
+    "ECC": 2,
+    "CPU": 6
+  },
+  "test_sample_categories": {
+    "-": 46014,
+    "EXT_FS": 199,
+    "SCSI": 47,
+    "MPT": 4,
+    "ECC": 2,
+    "CPU": 6
+  },
+  "results": {
+    "clean_model": {
+      "confusion_normal_alert": [
+        [
+          46014,
+          0
+        ],
+        [
+          258,
+          0
+        ]
+      ],
+      "scored": 46272,
+      "unscored": 0,
+      "recall_against_alert_labels": 0.0,
+      "precision_against_alert_labels": null,
+      "fpr_against_alert_labels": 0.0,
+      "by_category": {
+        "-": {
+          "inlier": 46014
+        },
+        "EXT_FS": {
+          "inlier": 199
+        },
+        "SCSI": {
+          "inlier": 47
+        },
+        "MPT": {
+          "inlier": 4
+        },
+        "ECC": {
+          "inlier": 2
+        },
+        "CPU": {
+          "inlier": 6
+        }
+      }
+    },
+    "existing_model_without_label": {
+      "confusion_normal_alert": [
+        [
+          44565,
+          1449
+        ],
+        [
+          258,
+          0
+        ]
+      ],
+      "scored": 46272,
+      "unscored": 0,
+      "recall_against_alert_labels": 0.0,
+      "precision_against_alert_labels": 0.0,
+      "fpr_against_alert_labels": 0.03149041596035989,
+      "by_category": {
+        "-": {
+          "inlier": 44565,
+          "outlier": 1449
+        },
+        "EXT_FS": {
+          "inlier": 199
+        },
+        "SCSI": {
+          "inlier": 47
+        },
+        "MPT": {
+          "inlier": 4
+        },
+        "ECC": {
+          "inlier": 2
+        },
+        "CPU": {
+          "inlier": 6
+        }
+      }
+    }
+  },
+  "existing_model_label_sensitivity": {
+    "counterfactual_label": "SCSI",
+    "score_changed": 46168,
+    "prediction_changed": 4038,
+    "compared": 46272
+  },
+  "limitations": [
+    "Próbka normalnych wpisów jest systematyczna, nie losowa; alerty są wszystkie.",
+    "Precision zależy od proporcji w próbce i nie opisuje częstości wskazań w całym zbiorze.",
+    "Podział chronologiczny dotyczy tego samego zbioru; powtórzenia tekstu między częściami nie zostały wykluczone.",
+    "Model nienadzorowany wykrywa odstające wpisy, a etykieta alertu nie jest potwierdzeniem awarii.",
+    "Stary model był trenowany z etykietą; jej usunięcie tylko przy predykcji nie usuwa wpływu z treningu."
+  ],
+  "model_sha256": "9b9d822fbedf3504586448ac1c67ab52508f787f79c1e4b3cdfa839e1b0a4ecf"
+}

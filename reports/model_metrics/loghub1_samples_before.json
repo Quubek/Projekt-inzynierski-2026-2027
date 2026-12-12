@@ -1,0 +1,175 @@
+{
+  "source": "https://github.com/logpai/loghub",
+  "sampling": "Kolejne rozłączne paczki po 100 linii; model sugerowany na podstawie zawartości paczki.",
+  "limitations": [
+    "Zgodność sugestii ze źródłem nie jest oceną wykrywania anomalii.",
+    "Próbki mogą pokrywać się z treningiem modeli i danymi Loghub 2.0; nie są niezależnym testem.",
+    "Wybór modelu Thunderbird nie potwierdza jego jakości ani niezależności od etykiety."
+  ],
+  "datasets": [
+    {
+      "dataset": "Android",
+      "sha256": "47641549915e662ff590291df266a45f635eedca7c5f1b41a4fa853fe5d2f409",
+      "lines": 2000,
+      "expected_model": "android_v1_outlier",
+      "suggestions": {
+        "android_v1_outlier": 19,
+        "unrecognized": 1
+      }
+    },
+    {
+      "dataset": "Apache",
+      "sha256": "c7efa3eb686e3a96bd2f8f4457b2a7887e9cf2f3649327f1b4e87af841363ce8",
+      "lines": 2000,
+      "expected_model": "apache_outlier",
+      "suggestions": {
+        "apache_outlier": 20
+      }
+    },
+    {
+      "dataset": "BGL",
+      "sha256": "2a819ea540909db682005c9cf948387a40729b5c2e9f19d430e29ce704825496",
+      "lines": 2000,
+      "expected_model": "bgl_alert",
+      "suggestions": {
+        "bgl_alert": 20
+      }
+    },
+    {
+      "dataset": "HDFS",
+      "sha256": "7c967000980c086ed55fa6544ba4f05fe66d44622795e890c68caf8bbb635035",
+      "lines": 2000,
+      "expected_model": "hdfs_v1_count_logreg",
+      "suggestions": {
+        "hdfs_v1_count_logreg": 20
+      }
+    },
+    {
+      "dataset": "HPC",
+      "sha256": "826e5957b461e65780a8bda5c186c2fcf90fd6c1863721ef9c1ccfa9ada86f88",
+      "lines": 2000,
+      "expected_model": "hpc_outlier",
+      "suggestions": {
+        "unrecognized": 20
+      }
+    },
+    {
+      "dataset": "Hadoop",
+      "sha256": "9ecaeb807d50d5fb5a20982ea66f1c8d32545259a51ce7456c1ab78db0509732",
+      "lines": 2000,
+      "expected_model": "hadoop_application",
+      "suggestions": {
+        "hadoop_application": 6,
+        "hdfs_v1_count_logreg": 10,
+        "hdfs_v2_outlier": 1,
+        "unrecognized": 3
+      }
+    },
+    {
+      "dataset": "HealthApp",
+      "sha256": "95ec36322f5db1e6faaab764c568b67023d7d6733793106289dbf30516fc13ee",
+      "lines": 2000,
+      "expected_model": "healthapp_outlier",
+      "suggestions": {
+        "unrecognized": 20
+      }
+    },
+    {
+      "dataset": "Linux",
+      "sha256": "b3e20bc1afe732ab1bf3ed1de4bf9c809e4194e02f7dea911d918e5342e8e173",
+      "lines": 2000,
+      "expected_model": "linux_outlier",
+      "suggestions": {
+        "linux_outlier": 1,
+        "unrecognized": 19
+      }
+    },
+    {
+      "dataset": "Mac",
+      "sha256": "d9ea495488728d8c989dc942fca3324a3cc7b19b0a6f409a5fd568ad547fd931",
+      "lines": 2000,
+      "expected_model": "mac_outlier",
+      "suggestions": {
+        "mac_outlier": 20
+      }
+    },
+    {
+      "dataset": "OpenSSH",
+      "sha256": "1e4912727fa88245113d41b16a0cd25ceadba7f931e1c406542885b91254264f",
+      "lines": 2000,
+      "expected_model": "ssh_outlier",
+      "suggestions": {
+        "ssh_outlier": 20
+      }
+    },
+    {
+      "dataset": "OpenStack",
+      "sha256": "025a1bc64ff5b2ef4a4bda6c4ad5c5c5f18478b71cd1ad2b0676e01625629f2f",
+      "lines": 2000,
+      "expected_model": "openstack_line",
+      "suggestions": {
+        "openstack_line": 20
+      }
+    },
+    {
+      "dataset": "Proxifier",
+      "sha256": "94b6a9d98d76e7ad7841ed10caa463cd4e638a229b92a220a2bf1707552adbb9",
+      "lines": 2000,
+      "expected_model": "proxifier_outlier",
+      "suggestions": {
+        "unrecognized": 20
+      }
+    },
+    {
+      "dataset": "Spark",
+      "sha256": "2e8b9a37fc5c238253e0b8e18a8bd5e489671def91767ae1192d28c8e1f95901",
+      "lines": 2000,
+      "expected_model": "spark_outlier",
+      "suggestions": {
+        "hdfs_v1_count_logreg": 7,
+        "spark_outlier": 1,
+        "unrecognized": 12
+      }
+    },
+    {
+      "dataset": "Thunderbird",
+      "sha256": "903bbfa61c34d4803e4adcb0d726ff2eeb9a2e11971243269a2035fa6c3bbeb0",
+      "lines": 2000,
+      "expected_model": "thunderbird_outlier",
+      "suggestions": {
+        "thunderbird_outlier": 20
+      }
+    },
+    {
+      "dataset": "Windows",
+      "sha256": "372fb809464a6d6016e599e9272d7cf1e8b644f25c90c7f76f19c936362456d0",
+      "lines": 2000,
+      "expected_model": "windows_outlier",
+      "suggestions": {
+        "unrecognized": 12,
+        "windows_outlier": 8
+      }
+    },
+    {
+      "dataset": "Zookeeper",
+      "sha256": "e40e0af5ef9eb6e4097200f260b9d1f626b3676f861a432e87977242e75543d8",
+      "lines": 2000,
+      "expected_model": "zookeeper_outlier",
+      "suggestions": {
+        "unrecognized": 11,
+        "zookeeper_outlier": 9
+      }
+    }
+  ],
+  "bgl_alerts": {
+    "model_id": "bgl_alert",
+    "total": 2000,
+    "scored": 2000,
+    "unscored_alerts": 0,
+    "unscored_non_alerts": 0,
+    "tp": 142,
+    "fn": 1,
+    "fp": 2,
+    "tn": 1855
+  }
+}

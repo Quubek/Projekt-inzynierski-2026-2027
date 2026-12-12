@@ -1,0 +1,103 @@
+{
+  "model_id": "bgl_alert_loghub20_train_only",
+  "input_count": 10000,
+  "input_sha256": "b0362bb8fa7e288c3d25dc9036e6e944820a857982f3f6ab17cbfdfcbf444883",
+  "seed": 20261218,
+  "saved_analysis_matches": true,
+  "raw_inputs_preserved": true,
+  "elapsed_seconds_roundtrip": 35.16,
+  "detection_status": "completed",
+  "warnings": [
+    "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+    "Model eksperymentalny BGL: wagi klas wyznaczono z treningu, ale test pochodzi z tego samego zbioru i może zawierać powtarzające się wzorce. Score nie jest skalibrowany."
+  ],
+  "rules_version": "log-rules-v6",
+  "cases": {
+    "zero_stats": {
+      "intended_symptom": false,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 0
+    },
+    "healthy": {
+      "intended_symptom": false,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 0
+    },
+    "no_error": {
+      "intended_symptom": false,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 0
+    },
+    "resolved": {
+      "intended_symptom": false,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 1000
+    },
+    "count_normal": {
+      "intended_symptom": false,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 0
+    },
+    "stats_plus_error": {
+      "intended_symptom": true,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 1000
+    },
+    "error": {
+      "intended_symptom": true,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 1000
+    },
+    "timeout": {
+      "intended_symptom": true,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 0
+    },
+    "panic": {
+      "intended_symptom": true,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 0
+    },
+    "uncorrectable": {
+      "intended_symptom": true,
+      "count": 1000,
+      "ml_alert": 0,
+      "ml_no_alert": 1000,
+      "ml_unscored": 0,
+      "rules_flagged": 1000
+    }
+  },
+  "limitations": [
+    "Etykiety oznaczają zamierzone scenariusze syntetyczne, nie potwierdzone incydenty.",
+    "Dziesięć ręcznie napisanych szablonów powielono po 1000 razy, zmieniając host i czas.",
+    "Zbalansowana próba nie reprezentuje rzeczywistej częstości awarii.",
+    "Model i reguły wykrywają różne sygnały, wyniki podano oddzielnie."
+  ]
+}

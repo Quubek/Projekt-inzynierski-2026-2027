@@ -104,6 +104,13 @@ class ModelPredictionItem(BaseModel):
     source_lines: list[int] | None = None
 
 
+class ModelUnscoredItem(BaseModel):
+    item_id: str
+    scope: Literal["line", "group", "group_input"]
+    reason: str
+    source_lines: list[int] = Field(default_factory=list)
+
+
 class ModelPredictionResponse(BaseModel):
     model_id: str
     title: str
@@ -117,6 +124,7 @@ class ModelPredictionResponse(BaseModel):
     predictions: list[ModelPredictionItem]
     note: str
     warnings: list[str] = Field(default_factory=list)
+    unscored_items: list[ModelUnscoredItem] = Field(default_factory=list)
     evaluation_mode: Literal["standard", "experimental"] = "standard"
 
 
@@ -149,12 +157,14 @@ class NormalizedEvent(BaseModel):
     node_ip: str | None = None
     target_ip: str | None = None
     other_ips: list[str] = Field(default_factory=list)
+    decision_source: Literal["rules", "model", "unscored"] | None = None
 
 
 class EventGroup(BaseModel):
     group_id: str
     event_ids: list[str]
     ml_prediction: Literal["normal", "anomaly"] | None = None
+    ml_label: str | None = None
     ml_score: float | None = Field(default=None, ge=0, le=1)
     ml_outlier_score: float | None = None
     ml_priority: Literal["low", "medium", "high", "critical"] | None = None
@@ -204,11 +214,12 @@ class AnalysisResponse(BaseModel):
     log_format: str = "hdfs"
     events: list[NormalizedEvent]
     groups: list[EventGroup]
-    detection_status: Literal["not_configured", "completed", "partial"] = "not_configured"
+    detection_status: Literal["not_configured", "not_run", "completed", "partial"] = "not_configured"
     reporting_status: Literal["not_run"] = "not_run"
     warnings: list[str]
     diagnostics: list[str] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    unscored_items: list[ModelUnscoredItem] = Field(default_factory=list)
     rules_status: Literal["completed", "unsupported", "not_run"] = "not_run"
     processing_status: Literal["completed"] = "completed"
     source_timezone: str | None = None

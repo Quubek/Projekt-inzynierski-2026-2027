@@ -93,6 +93,38 @@ def test_invalid_import_never_saves_partial_analysis(content, message):
     assert not sqlite_repo.SCIEZKA_BAZY.exists()
 
 
+@pytest.mark.usefixtures("model_artifacts")
+def test_auto_import_asks_for_manual_selection_for_non_hdfs_block_log():
+    line = "2015-10-18 18:03:17,562 INFO org.apache.hadoop.mapred.Task: Reading blk_-123"
+    response = CLIENT.post("/api/v1/analyze/file", content=line.encode())
+    assert response.status_code == 422
+    assert "Wybierz format ręcznie" in response.json()["detail"]
+    assert not sqlite_repo.SCIEZKA_BAZY.exists()
+
+
+@pytest.mark.usefixtures("repo_models")
+@pytest.mark.parametrize("params", [{}, {"source": "Thunderbird"}])
+def test_thunderbird_file_import_requires_explicit_model(params):
+    line = "- 1131566461 2005.11.09 dn228 Nov 9 12:01:01 dn228/dn228 crond: session closed"
+    response = CLIENT.post("/api/v1/analyze/file", params=params, content=line.encode())
+    assert response.status_code == 422
+    assert "Thunderbird" in response.json()["detail"] and "ręcznie" in response.json()["detail"]
+    assert not sqlite_repo.SCIEZKA_BAZY.exists()
+
+
+@pytest.mark.usefixtures("repo_models")
+@pytest.mark.parametrize("source", ["auto", "Thunderbird"])
+def test_thunderbird_file_import_accepts_explicit_model_and_keeps_warning(source):
+    line = "- 1131566461 2005.11.09 dn228 Nov 9 12:01:01 dn228/dn228 crond: session closed"
+    response = CLIENT.post("/api/v1/analyze/file", params={
+        "source": source, "model_id": "thunderbird_outlier",
+    }, content=line.encode())
+    assert response.status_code == 200
+    saved = CLIENT.get("/api/v1/analyses/" + response.json()["analysis_id"]).json()
+    assert saved["selected_model_id"] == "thunderbird_outlier"
+    assert any("etykiet" in warning for warning in saved["warnings"])
+
+
 def test_long_unterminated_line_is_rejected_before_reading_remainder():
     reader = LogFileReader()
     reader.feed(b"x" * 10000)
@@ -154,6 +186,258 @@ def test_model_only_analysis_is_saved_and_has_a_results_page(monkeypatch):
     assert CLIENT.get(f"/results/{result['analysis_id']}").status_code == 200
 
 
+def test_model_analysis_routes_only_unmatched_lines_and_preserves_numbers(monkeypatch):
+    from log_analyzer.api import main
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse, ModelUnscoredItem
+
+    received = []
+
+    def predict(request):
+        received.extend(request.logs)
+        return ModelPredictionResponse(
+            model_id=request.model_id, title="Model", dataset="Apache", task="test",
+            training_type="unsupervised", detection_status="partial", input_count=2, predicted_count=1,
+            anomaly_count=0, note="test",
+            predictions=[ModelPredictionItem(item_id="linia 1", label="normal", score_type="outlier_score", score=0.1)],
+            unscored_items=[ModelUnscoredItem(item_id="linia 2", scope="line", source_lines=[2], reason="brak cech")],
+            warnings=["Pominięto linię 2: brak cech."],
+        )
+
+    monkeypatch.setattr(main, "predict_with_model", predict)
+    logs = ["[notice] disk failure", "[notice] service started", "[notice] unknown"]
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": logs})
+    assert response.status_code == 200
+    data = response.json()
+    assert received == logs[1:]
+    assert [event["decision_source"] for event in data["events"]] == ["rules", "model", "unscored"]
+    assert [group["group_id"] for group in data["groups"]] == ["linia 2"]
+    assert data["unscored_items"][0]["source_lines"] == [3]
+    assert data["unscored_items"][0]["item_id"] == "linia 3"
+    assert any("Pominięto linię 3:" in warning for warning in data["warnings"])
+    assert CLIENT.get(f"/api/v1/analyses/{data['analysis_id']}").json() == data
+
+
+def test_model_analysis_does_not_invoke_model_when_rules_cover_all_lines(monkeypatch):
+    from log_analyzer.api import main
+
+    def fail_if_called(request):
+        raise AssertionError("Model nie powinien zostać uruchomiony.")
+
+    monkeypatch.setattr(main, "predict_with_model", fail_if_called)
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": ["disk failure"]})
+    assert response.status_code == 200
+    assert response.json()["events"][0]["decision_source"] == "rules"
+    assert response.json()["detection_status"] == "not_run"
+
+
+def test_invalid_bgl_header_does_not_suggest_model_was_run(monkeypatch):
+    from log_analyzer.api import main
+
+    def fail_if_called(request):
+        raise AssertionError("Model nie powinien zostać uruchomiony.")
+
+    monkeypatch.setattr(main, "predict_with_model", fail_if_called)
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "bgl_alert", "logs": ["disk failure"]})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["detection_status"] == "not_run"
+    assert result["events"][0]["decision_source"] == "rules"
+    assert any("Nie rozpoznano nagłówka BGL" in warning for warning in result["warnings"])
+
+
+def test_hadoop_model_keeps_complete_application_context(monkeypatch):
+    from log_analyzer.api import main
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+
+    logs = ["application_42 job started", "application_42 task failed", "application_42 retry succeeded"]
+    received = []
+
+    def predict(request):
+        received.extend(request.logs)
+        return ModelPredictionResponse(
+            model_id=request.model_id, title="Hadoop", dataset="Hadoop", task="klasyfikacja aplikacji/job",
+            training_type="supervised", detection_status="completed", input_count=1, predicted_count=1,
+            anomaly_count=0, note="test",
+            predictions=[ModelPredictionItem(item_id="aplikacja/job", label="normal", score_type="probability", score=0.1)],
+        )
+
+    monkeypatch.setattr(main, "predict_with_model", predict)
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "hadoop_application", "logs": logs})
+    assert response.status_code == 200
+    assert received == logs
+    assert [event["decision_source"] for event in response.json()["events"]] == ["model", "rules", "model"]
+
+
+def test_bgl_parser_groups_messages_and_preserves_predictions(repo_models):
+    prefix = "1117838570 2005.06.03 R02-M1-N0 2005-06-03-15.42.50.675872 R02-M1-N0 RAS KERNEL INFO "
+    logs = ["- " + prefix + "disk 12 status ok", "ALERT " + prefix + "disk 34 status ok"]
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "bgl_alert", "logs": logs})
+    assert response.status_code == 200
+    result = response.json()
+    assert [event["raw"] for event in result["events"]] == logs
+    assert [event["message"] for event in result["events"]] == ["disk 12 status ok", "disk 34 status ok"]
+    assert result["events"][0]["template_id"] == result["events"][1]["template_id"]
+    assert result["events"][0]["host"] == "R02-M1-N0"
+    assert len(result["groups"]) == 2
+    assert CLIENT.get("/api/v1/analyses/" + result["analysis_id"]).json() == result
+
+
+@pytest.mark.parametrize(("source", "model_id", "header"), [
+    ("BGL", "bgl_alert",
+     "1117838570 2005.06.03 node 2005-06-03-15.42.50.675872 node RAS KERNEL INFO "),
+    ("Thunderbird", "thunderbird_alert",
+     "1131566461 2005.11.09 dn228 Nov 9 12:01:01 dn228/dn228 "),
+])
+def test_model_analysis_rules_ignore_recognized_dataset_labels(monkeypatch, source, model_id, header):
+    from log_analyzer.api import main
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+
+    logs = [label + " " + header + message for label, message in [
+        ("FAILURE", "healthy operation"),
+        ("-", "healthy operation"),
+        ("FAILURE", "disk failure"),
+        ("-", "disk failure"),
+    ]]
+    monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
+        model_id=model_id, title="Model", dataset=source, task="alert / brak alertu",
+        training_type="supervised", detection_status="completed", input_count=2, predicted_count=2,
+        anomaly_count=0, note="Test.", predictions=[
+            ModelPredictionItem(item_id=f"linia {i}", label="no_alert",
+                                score_type="probability", score=0.1)
+            for i in range(1, 3)
+        ]))
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": model_id, "logs": logs})
+    assert response.status_code == 200
+    result = response.json()
+    assert [event["raw"] for event in result["events"]] == logs
+    rules = [finding for finding in result["findings"] if finding["source"] == "rules"]
+    assert len(rules) == 1 and rules[0]["source_lines"] == [3, 4]
+    assert [group["ml_label"] for group in result["groups"]] == ["no_alert", "no_alert"]
+    assert [event["decision_source"] for event in result["events"]] == ["model", "model", "rules", "rules"]
+    assert CLIENT.get(f"/api/v1/analyses/{result['analysis_id']}").json() == result
+
+
+def test_bgl_zero_interrupt_statistics_only_suppress_the_statistics():
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    stats = ("123 total interrupts. 0 critical input interrupts. "
+             "0 microseconds total spent on critical input interrupts, "
+             "0 microseconds max time in a critical input interrupt.")
+    header = "1117838570 2005.06.03 node 2005-06-03-15.42.50.675872 node RAS KERNEL INFO "
+    logs = [
+        "FAILURE " + header + stats,
+        "- " + header + stats + " disk error",
+        "- " + header + stats.replace("0 critical input", "1 critical input", 1),
+        "- " + header + stats.replace("0 microseconds max", "1 microseconds max", 1),
+        "- " + header + stats.replace("0 microseconds total", "1 microseconds total", 1),
+        "- " + header + stats.replace("max time", "maximum time"),
+    ]
+    prediction = ModelPredictionResponse(
+        model_id="test", title="test", dataset="BGL", task="test", training_type="supervised",
+        detection_status="partial", input_count=len(logs), predicted_count=0, anomaly_count=0,
+        note="test", predictions=[],
+    )
+    result = build_model_analysis("BGL", logs, prediction)
+    assert [event.raw for event in result.events] == logs
+    assert result.findings[0].rule_ids == ["LOG-001"]
+    assert result.findings[0].source_lines == [2, 3, 4, 5, 6]
+    assert result.findings[0].rules_version == "log-rules-v7"
+
+
+def test_zero_interrupt_statistics_are_not_suppressed_for_other_sources():
+    from log_analyzer.detection.text_rules import _rule_ids
+
+    stats = ("123 total interrupts. 0 critical input interrupts. "
+             "0 microseconds total spent on critical input interrupts, "
+             "0 microseconds max time in a critical input interrupt.")
+    assert _rule_ids("Linux", stats) == ("LOG-001",)
+
+
+@pytest.mark.parametrize(("source", "message", "expected"), [
+    ("BGL", "kernel panic on processor", "Panic jądra"),
+    ("BGL", "compute node stopped responding", "BGL: utrata węzła obliczeniowego"),
+    ("Linux", "systemd: failed to start worker.service", "Linux: awaria usługi systemd"),
+    ("Apache", "server reached maxrequestworkers", "Apache: wyczerpane procesy robocze"),
+    ("Android v1", "ActivityManager: ANR in org.example", "Android: brak odpowiedzi aplikacji"),
+    ("Hadoop", "task failed 4 times", "Hadoop: zadanie wyczerpało próby"),
+    ("Spark", "job aborted due to stage failure", "Spark: anulowany job"),
+    ("OpenStack", "no valid host was found", "OpenStack: brak hosta"),
+    ("Zookeeper", "quorum lost", "ZooKeeper: utrata kworum"),
+])
+def test_source_specific_signatures_explain_matching_evidence(source, message, expected):
+    from log_analyzer.detection.catalog import rule_definition
+    from log_analyzer.detection.text_rules import _rule_ids
+
+    definitions = [rule_definition(rule_id) for rule_id in _rule_ids(source, message)]
+    assert expected in [definition.name for definition in definitions]
+    assert all(definition.description for definition in definitions)
+
+
+def test_signatures_do_not_match_wrong_source_or_negated_phrase():
+    from log_analyzer.detection.signature_rules import match_signatures
+
+    assert not match_signatures("Linux", "ANR in org.example")
+    assert not match_signatures("BGL", "no kernel panic detected")
+    assert not match_signatures("BGL", "kernel panic-free startup")
+    assert match_signatures("BGL", "no kernel panic detected; later kernel panic")
+
+
+def test_bgl_parser_keeps_different_messages_separate():
+    from log_analyzer.parsing.parser import parse_bgl_logs
+
+    prefix = "- 1117838570 2005.06.03 R02-M1-N0 2005-06-03-15.42.50.675872 R02-M1-N0 RAS KERNEL INFO "
+    events, invalid = parse_bgl_logs(
+        [prefix + "worker 1 failed reading disk", prefix + "worker 2 failed writing network"], "test")
+    assert invalid == 0
+    assert events[0].template_id != events[1].template_id
+
+
+def test_bgl_parser_masks_variable_hex_addresses_without_losing_source():
+    from log_analyzer.parsing.parser import parse_bgl_logs
+
+    prefix = "- 1117838570 2005.06.03 node 2005-06-03-15.42.50.675872 node RAS KERNEL INFO "
+    lines = [prefix + "iar 001061dc dear 0x1feaa260",
+             prefix + "iar 003a9260 dear 0x1feaa1c0",
+             prefix + "instruction address: 0x00004ed8",
+             prefix + "instruction address: 0x0062fe04",
+             prefix + "iar 003a926Z",
+             prefix + "iar 003a926Y"]
+    events, invalid = parse_bgl_logs(lines, "test")
+    assert invalid == 0 and [event.raw for event in events] == lines
+    assert events[0].template_id == events[1].template_id
+    assert events[2].template_id == events[3].template_id
+    assert events[0].template_id != events[2].template_id
+    assert events[4].template_id != events[5].template_id
+
+
+def test_bgl_file_import_uses_the_same_parser(repo_models):
+    prefix = "- 1117838570 2005.06.03 R02-M1-N0 2005-06-03-15.42.50.675872 R02-M1-N0 RAS KERNEL INFO "
+    lines = [prefix + "disk 12 status ok", prefix + "disk 34 status ok"]
+    response = CLIENT.post("/api/v1/analyze/file", params={"source": "BGL"},
+                           content=("\n".join(lines) + "\n").encode())
+    assert response.status_code == 200
+    result = CLIENT.get("/api/v1/analyses/" + response.json()["analysis_id"]).json()
+    assert [event["raw"] for event in result["events"]] == lines
+    assert result["events"][0]["template_id"] == result["events"][1]["template_id"]
+
+
+def test_bgl_unrecognized_header_is_reported_without_losing_the_line(monkeypatch):
+    from log_analyzer.api import main
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+
+    monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
+        model_id=request.model_id, title="Model", dataset="BGL", task="test",
+        training_type="supervised", detection_status="completed", input_count=1, predicted_count=1,
+        anomaly_count=0, note="Test.", predictions=[
+            ModelPredictionItem(item_id="linia 1", label="normal", score_type="probability", score=0.1),
+        ]))
+    result = CLIENT.post("/api/v1/analyze/model", json={"model_id": "bgl_alert", "logs": ["invalid"]}).json()
+    assert result["detection_status"] == "partial"
+    assert result["events"][0]["raw"] == "invalid"
+    assert any("Nie rozpoznano nagłówka BGL" in warning for warning in result["warnings"])
+
+
 def test_model_only_text_hints_are_separate_and_keep_original_lines(monkeypatch):
     from log_analyzer.api import main
     from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
@@ -163,14 +447,15 @@ def test_model_only_text_hints_are_separate_and_keep_original_lines(monkeypatch)
             "[Thu Jun 09 06:07:06 2005] [error] Factory error creating channel"]
     monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
         model_id=request.model_id, title="Model", dataset="Apache", task="test",
-        training_type="unsupervised", detection_status="completed", input_count=3, predicted_count=3,
+        training_type="unsupervised", detection_status="completed", input_count=1, predicted_count=1,
         anomaly_count=0, note="Test.", predictions=[
             ModelPredictionItem(item_id=f"linia {i}", label="normal", score_type="outlier_score", score=-0.1)
-            for i in range(1, 4)
+            for i in range(1, 2)
         ],
     ))
     result = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": logs}).json()
     assert all(group["ml_prediction"] == "normal" for group in result["groups"])
+    assert [event["decision_source"] for event in result["events"]] == ["rules", "model", "rules"]
     assert result["rules_status"] == "completed"
     finding = result["findings"][0]
     assert finding["source"] == "rules" and finding["rule_ids"] == ["LOG-001"]

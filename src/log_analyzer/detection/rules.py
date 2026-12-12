@@ -84,7 +84,7 @@ def evaluate_hdfs(events: list[NormalizedEvent], analysis_id: str) -> list[Findi
         if event.event_id not in repeated_failure_ids:
             findings.append(_finding(
                 analysis_id, ["HDFS-008"], RULE_NAMES["HDFS-008"],
-                "Komunikat zawiera jawny wyjątek, timeout lub błąd operacji blokowej. Zweryfikuj wynik transferu/replikacji i kontekst węzła.",
+                "Komunikat zawiera jawny wyjątek, timeout lub błąd operacji blokowej. Zweryfikuj wynik transferu, replikacji lub usunięcia i kontekst węzła.",
                 [event], event.parameters.get("node_ip"), "low",
                 {"event_type": event.event_type},
             ))
@@ -93,7 +93,7 @@ def evaluate_hdfs(events: list[NormalizedEvent], analysis_id: str) -> list[Findi
             if event.event_id not in repeated_failure_ids:
                 findings.append(_finding(
                     analysis_id, ["HDFS-008"], RULE_NAMES["HDFS-008"],
-                    "Komunikat zawiera jawny wyjątek, timeout lub błąd operacji blokowej. Zweryfikuj wynik transferu/replikacji i kontekst węzła.",
+                    "Komunikat zawiera jawny wyjątek, timeout lub błąd operacji blokowej. Zweryfikuj wynik transferu, replikacji lub usunięcia i kontekst węzła.",
                     [event], event.parameters.get("node_ip"), "low",
                     {"block_ids": ",".join(event.block_ids), "event_type": event.event_type},
                 ))

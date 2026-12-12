@@ -1,0 +1,90 @@
+{
+  "benchmark": "Loghub-2.0 2k",
+  "benchmark_source": "https://github.com/logpai/loghub-2.0",
+  "datasets": [
+    {
+      "dataset": "BGL",
+      "reference": "corrected",
+      "raw_sha256": "5adca4dadb7cf162bf220e4f0605faa2fdcfd8645c7547d2cf312dac3d42fee7",
+      "annotation_sha256": "4fc16cd4c0be63e94126e62656d5f4d653dc893ad1d774534cee8d30c419712c",
+      "input_lines": 2000,
+      "evaluated_lines": 2000,
+      "invalid_lines": 0,
+      "content_mismatches": 0,
+      "missing_templates": 0,
+      "parse_seconds": 0.051,
+      "metrics": {
+        "grouping_accuracy": 0.9845,
+        "grouping_f1": 0.9316239316239316,
+        "parsing_accuracy_exact_text": 0.851,
+        "template_precision": 0.5877192982456141,
+        "template_recall": 0.5583333333333333,
+        "template_f1": 0.5726495726495726,
+        "predicted_templates": 114,
+        "reference_templates": 120
+      },
+      "limitations": [
+        "Jeden batch na zbiór 2k; identyfikatory i szablony są lokalne dla tej paczki.",
+        "Maski ADDR, BLOCK, IP, NUM i TARGETS zamieniono na <*> wyłącznie do porównania tekstu.",
+        "Ewentualne odrzucone wiersze nie wchodzą do metryk; pełne porównanie wymaga tego samego wejścia.",
+        "Wynik dotyczy parsowania, nie wykrywania anomalii. 2k nie jest niezależnym nowym systemem."
+      ]
+    },
+    {
+      "dataset": "HDFS",
+      "reference": "corrected",
+      "raw_sha256": "6fe25449e79d75e35bb223ead9729fa02c00b7abb23e4e8ec0f3bb2addec6e3a",
+      "annotation_sha256": "509f684dd67df0c6088d4ab6ee853b4692635149bb92805c73779b6bcf9cab7f",
+      "input_lines": 2000,
+      "evaluated_lines": 2000,
+      "invalid_lines": 0,
+      "content_mismatches": 0,
+      "missing_templates": 0,
+      "parse_seconds": 0.092,
+      "metrics": {
+        "grouping_accuracy": 0.9975,
+        "grouping_f1": 0.8666666666666666,
+        "parsing_accuracy_exact_text": 0.625,
+        "template_precision": 0.5,
+        "template_recall": 0.5714285714285714,
+        "template_f1": 0.5333333333333333,
+        "predicted_templates": 16,
+        "reference_templates": 14
+      },
+      "limitations": [
+        "Jeden batch na zbiór 2k; identyfikatory i szablony są lokalne dla tej paczki.",
+        "Maski ADDR, BLOCK, IP, NUM i TARGETS zamieniono na <*> wyłącznie do porównania tekstu.",
+        "Ewentualne odrzucone wiersze nie wchodzą do metryk; pełne porównanie wymaga tego samego wejścia.",
+        "Wynik dotyczy parsowania, nie wykrywania anomalii. 2k nie jest niezależnym nowym systemem."
+      ]
+    },
+    {
+      "dataset": "OpenSSH",
+      "reference": "corrected",
+      "raw_sha256": "16da02f37eb00cec9ec65c4d71175897be45b266aa7d6e01b26186678e2288b8",
+      "annotation_sha256": "c2d0f5f538125fed320486fed4f7256ce84ecf0d1174f93cbc2cdb1e5a4c183d",
+      "input_lines": 2000,
+      "evaluated_lines": 2000,
+      "invalid_lines": 0,
+      "content_mismatches": 0,
+      "missing_templates": 0,
+      "parse_seconds": 0.065,
+      "metrics": {
+        "grouping_accuracy": 0.9265,
+        "grouping_f1": 0.8799999999999999,
+        "parsing_accuracy_exact_text": 0.676,
+        "template_precision": 0.625,
+        "template_recall": 0.5769230769230769,
+        "template_f1": 0.6,
+        "predicted_templates": 24,
+        "reference_templates": 26
+      },
+      "limitations": [
+        "Jeden batch na zbiór 2k; identyfikatory i szablony są lokalne dla tej paczki.",
+        "Maski ADDR, BLOCK, IP, NUM i TARGETS zamieniono na <*> wyłącznie do porównania tekstu.",
+        "Ewentualne odrzucone wiersze nie wchodzą do metryk; pełne porównanie wymaga tego samego wejścia.",
+        "Wynik dotyczy parsowania, nie wykrywania anomalii. 2k nie jest niezależnym nowym systemem."
+      ]
+    }
+  ]
+}

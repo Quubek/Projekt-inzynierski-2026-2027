@@ -47,14 +47,31 @@ MODEL_SPECS = [
           "HDFS_v1", "klasyfikacja bloku HDFS", "hdfs_event_sequences",
           "loghub_hdfs_v1_tfidf_linearsvc.joblib", "hdfs_v1_tfidf_linearsvc.json",
           "Wynik jest marginesem przeliczonym na orientacyjny score, nie kalibrowanym prawdopodobieństwem."),
+    _spec("hdfs_v1_loghub20_logreg", "HDFS_v1 · Loghub 2.0 · eksperymentalny",
+          "HDFS_v1", "klasyfikacja bloku HDFS", "hdfs_event_sequences",
+          "loghub_hdfs_v1_loghub20_logreg.joblib", "hdfs_v1_loghub20_logreg.json",
+          "Wybierany ręcznie. Próg dobrano na zbalansowanej walidacji; test to inne bloki z tego samego zbioru, nie niezależny system."),
     _spec("bgl_alert", "BGL · klasyfikacja alertów", "BGL", "alert / brak alertu",
           "bgl_line", "loghub_bgl_hashing_sgd.joblib", "bgl_alert.json",
-          "Wyodrębnia treść z formatu BGL; pierwsza kolumna zawiera etykietę w zbiorze treningowym."),
+          "Wyodrębnia treść z formatu BGL; pierwsza kolumna zawiera etykietę w zbiorze treningowym. "
+          "W istniejącym artefakcie waga klasy odpowiada proporcji etykiet całego zbioru, "
+          "w tym testu; historyczny test nie jest w pełni niezależny."),
+    _spec("bgl_alert_loghub20_train_only", "BGL · Loghub 2.0 · eksperymentalny",
+          "BGL", "alert / brak alertu", "bgl_line",
+          "loghub_bgl_loghub20_train_only_weights.joblib", "bgl_loghub20_train_only_weights.json",
+          "Wybierany ręcznie. Wagi klas pochodzą tylko z treningu; test to późniejsze "
+          "linie tego samego zbioru i może zawierać powtarzające się wzorce. "
+          "Score nie jest skalibrowany; nowe wzorce mogą być pomijane."),
     _spec("thunderbird_alert", "Thunderbird · eksperymentalna klasyfikacja alertów",
           "Thunderbird", "alert / brak alertu", "thunderbird_line",
           "loghub_thunderbird_alert_hashing_sgd.joblib", "thunderbird_alert.json",
           "Eksperymentalny klasyfikator etykiet LogHub, nie potwierdzonych incydentów. "
           "Wymaga nagłówka Thunderbird; usuwa etykietę i metadane przed oceną."),
+    _spec("thunderbird_alert_loghub20_recall", "Thunderbird · Loghub 2.0 · recall (eksperymentalny)",
+          "Thunderbird", "alert / brak alertu", "thunderbird_line",
+          "loghub_thunderbird_alert_loghub20_recall.joblib", "thunderbird_alert_loghub20_recall.json",
+          "Wybierany ręcznie. Test pochodzi z tego samego zbioru: 252 z 258 alertów "
+          "powtarzały tekst treningowy, a z 6 pozostałych wykryto 1. Nowe kategorie mogą być pomijane."),
     _spec("hdfs_v3_tracebench_logreg", "HDFS_v3 TraceBench · Logistic Regression",
           "HDFS_v3 TraceBench", "klasyfikacja śladu", "trace_features",
           "loghub_hdfs_v3_tracebench_logreg.joblib", "hdfs_v3_tracebench_logreg.json",
@@ -72,6 +89,15 @@ MODEL_SPECS = [
           "loghub_openstack_line_tfidf_logreg.joblib", "openstack_line.json",
           "Etykiety pochodzą z czterech UUID instancji; wynik walidacji losowej może być zawyżony."),
 ]
+
+MODEL_SPECS.append(_spec(
+    "thunderbird_clean_outlier", "Thunderbird · Isolation Forest bez etykiety (eksperymentalny)",
+    "Thunderbird", "nienadzorowane wykrywanie odstających linii", "thunderbird_outlier_line",
+    "loghub_thunderbird_clean_isolation_forest.joblib", "thunderbird_clean_outlier.json",
+    "Wybierany ręcznie, wyłącznie badawczo. W teście nie wskazał żadnego z 258 alertów; "
+    "nie nadaje się jako detektor tych alertów. Trenowany bez etykiety; odstępstwo nie potwierdza awarii.",
+    training="unsupervised",
+))
 
 for _dataset in ("android_v1", "android_v2", "windows", "mac", "linux", "ssh",
                  "apache", "hdfs_v2", "hpc", "healthapp", "proxifier", "spark",

@@ -52,3 +52,15 @@ def test_legacy_text_rule_keeps_its_original_description():
     assert "no error" not in old.description
     assert "no error" in current.description
     assert "nie został zapisany" in catalog.rule_definition("APACHE-001", version="log-rules-v2").description
+    old_v4 = catalog.rule_definition("LOG-001", version="log-rules-v4")
+    assert "BGL i Thunderbird" not in old_v4.description
+    assert "BGL i Thunderbird" in current.description
+    assert "/usunięcia" in catalog.rule_definition("HDFS-008", version="log-rules-v4").description
+    old_v5 = catalog.rule_definition("LOG-001", version="log-rules-v5")
+    assert "BGL i Thunderbird" in old_v5.description
+    assert "zerowymi licznikami" not in old_v5.description
+    assert "zerowymi licznikami" in current.description
+    assert "/usunięcia" in catalog.rule_definition("HDFS-008", version="log-rules-v5").description
+    assert "zerowymi licznikami" in catalog.rule_definition("LOG-001", version="log-rules-v6").description
+    assert "/usunięcia" in catalog.rule_definition("HDFS-008", version="log-rules-v6").description
+    assert "nie został zapisany" in catalog.rule_definition("SIG-01-01", version="log-rules-v6").description

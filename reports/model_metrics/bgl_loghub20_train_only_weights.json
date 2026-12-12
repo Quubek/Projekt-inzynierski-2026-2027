@@ -1,0 +1,70 @@
+{
+  "dataset": "Loghub BGL",
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "target_unit": "log line",
+  "features": "message text after dropping label, timestamps, and node identifiers",
+  "model": "HashingVectorizer + SGDClassifier(log_loss)",
+  "seed": 42,
+  "split": "chronological first 80% train / final 20% test",
+  "n_total": 4631261,
+  "n_train": 3705008,
+  "n_test": 926253,
+  "skipped_invalid_lines": 0,
+  "class_counts_total_normal_anomaly": [
+    4299039,
+    332222
+  ],
+  "class_counts_train_normal_anomaly": [
+    3418834,
+    286174
+  ],
+  "class_weights": {
+    "0": 1.0,
+    "1": 11.946696764905267
+  },
+  "accuracy": 0.9989193017458513,
+  "precision": 0.9974600790688429,
+  "recall": 0.9807592077831828,
+  "f1": 0.9890391459074733,
+  "roc_auc": 0.9998744144328562,
+  "average_precision": 0.9979921519626529,
+  "confusion_matrix_labels_normal_anomaly": [
+    [
+      880090,
+      115
+    ],
+    [
+      886,
+      45162
+    ]
+  ],
+  "classification_report": {
+    "Normal": {
+      "precision": 0.9989942972339768,
+      "recall": 0.9998693486176515,
+      "f1-score": 0.999431631388256,
+      "support": 880205.0
+    },
+    "Anomaly": {
+      "precision": 0.9974600790688429,
+      "recall": 0.9807592077831828,
+      "f1-score": 0.9890391459074733,
+      "support": 46048.0
+    },
+    "accuracy": 0.9989193017458513,
+    "macro avg": {
+      "precision": 0.9982271881514099,
+      "recall": 0.9903142782004172,
+      "f1-score": 0.9942353886478646,
+      "support": 926253.0
+    },
+    "weighted avg": {
+      "precision": 0.9989180246841788,
+      "recall": 0.9989193017458513,
+      "f1-score": 0.9989149764663079,
+      "support": 926253.0
+    }
+  },
+  "fit_and_evaluation_seconds": 40.34,
+  "note": "Oddzielne zadanie na poziomie linii BGL; model nie jest zgodny z wej\u015bciem HDFS API."
+}

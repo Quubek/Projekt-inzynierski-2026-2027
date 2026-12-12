@@ -1,0 +1,154 @@
+{
+  "sampling": "1000 byte-spaced records per source; Android v1 uses the first 1000 archive lines",
+  "limitations": [
+    "Brak odpowiednich etykiet: wskazania odstające nie są miarą accuracy, recall ani precision.",
+    "Próbka nie jest losowa względem wierszy i może pokrywać się z treningiem.",
+    "Model Thunderbird trenowany był z etykietą w tekście; może od niej zależeć.",
+    "Brak dostępnych zgodnych źródeł Android v2 i HDFS v2."
+  ],
+  "models": {
+    "mac_outlier": {
+      "source": "loghub2-0/Mac/Mac_full.log",
+      "model_sha256": "b5b901fe3571daa8fac4b06ebc795b3a0f74137e68814bcd540fbce0aaf286a1",
+      "sample_sha256": "5c698fc5a7397cc0c1ef632216fb9cbd8e33a8c42046b0660cc1694ca16017b2",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 24,
+      "fraction_flagged": 0.024,
+      "adapter_checked": 20
+    },
+    "linux_outlier": {
+      "source": "loghub2-0/Linux/Linux_full.log",
+      "model_sha256": "9c22d531d141320279729a8de81d4a6792b180447f3f783c28a79e4dff0a8f51",
+      "sample_sha256": "d8dac9d8b7d55d48b82a71d3b7f770d4d92b11fea1fb3174a4ccf15c86872168",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 12,
+      "fraction_flagged": 0.012,
+      "adapter_checked": 20
+    },
+    "ssh_outlier": {
+      "source": "loghub2-0/OpenSSH/OpenSSH_full.log",
+      "model_sha256": "88ca400a36669cf4ca44cbd1d27bd486ccfda11f4d4c9666f5961210b8f601d2",
+      "sample_sha256": "36e8d6254ae70f7cc218b7bf3fd24e6681a5e0ab5d9ea9bece8133e207e8dda2",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 3,
+      "fraction_flagged": 0.003,
+      "adapter_checked": 20
+    },
+    "apache_outlier": {
+      "source": "loghub2-0/Apache/Apache_full.log",
+      "model_sha256": "0a0cd2501d4a91cc5d9d035195de4f3e44e3b3b35a585d013c49895254a3d678",
+      "sample_sha256": "8feb0cdf5dc9f5301ea567a3f31906bc5b8c24b1a89ae8c306fb3c2ede2b56fd",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 11,
+      "fraction_flagged": 0.011,
+      "adapter_checked": 20
+    },
+    "hpc_outlier": {
+      "source": "loghub2-0/HPC/HPC_full.log",
+      "model_sha256": "e98152b87c2bab38515976fdde52c9adcabdf4986c9c493f215cd4e159314d5f",
+      "sample_sha256": "b5c2c8816c8bf155158eceff4a93b7e7a2bf80590f1a6a95e19f8167237e9cff",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 5,
+      "fraction_flagged": 0.005,
+      "adapter_checked": 20
+    },
+    "healthapp_outlier": {
+      "source": "loghub2-0/HealthApp/HealthApp_full.log",
+      "model_sha256": "e02230de6fa5394929a08a3c70a6aba38745bed4caa269af4acce264da10f2d5",
+      "sample_sha256": "7f7de6d82f4a73ebc559e38ae5b92f3e36491a48431ca94355bdef47a3497e48",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 7,
+      "fraction_flagged": 0.007,
+      "adapter_checked": 20
+    },
+    "proxifier_outlier": {
+      "source": "loghub2-0/Proxifier/Proxifier_full.log",
+      "model_sha256": "84ee7f8b9051e95c2a6b42116bf7cfe31d932aac6f94b20f760f96a42ded7268",
+      "sample_sha256": "b9c273095d263b4aa57c0cc6a364767b813739b70cd9c4e289fe1093bdfe40cf",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 12,
+      "fraction_flagged": 0.012,
+      "adapter_checked": 20
+    },
+    "spark_outlier": {
+      "source": "loghub2-0/Spark/Spark_full.log",
+      "model_sha256": "7a5cdadafcdd8e751ef8ff6ea3bca203888e076dfdecbbef5948f847707bdaac",
+      "sample_sha256": "98290ec3ffe79304b1d14348a50bb9771384ea278b534dcd20f9605d9e671d93",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 0,
+      "fraction_flagged": 0.0,
+      "adapter_checked": 20
+    },
+    "thunderbird_outlier": {
+      "source": "loghub2-0/Thunderbird/Thunderbird_full.log",
+      "model_sha256": "e714d24abf1c2c29c3b0ce3680a9dd25de14dfe5753f6e9a759cfe101d0a4645",
+      "sample_sha256": "1b900a41dc84c4559ceb768688469a5a5042798c7d2fb2904d942b46b6c2e487",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 21,
+      "fraction_flagged": 0.021,
+      "adapter_checked": 20
+    },
+    "thunderbird_clean_outlier": {
+      "source": "loghub2-0/Thunderbird/Thunderbird_full.log",
+      "model_sha256": "9b9d822fbedf3504586448ac1c67ab52508f787f79c1e4b3cdfa839e1b0a4ecf",
+      "sample_sha256": "1b900a41dc84c4559ceb768688469a5a5042798c7d2fb2904d942b46b6c2e487",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 3,
+      "fraction_flagged": 0.003,
+      "adapter_checked": 20
+    },
+    "zookeeper_outlier": {
+      "source": "loghub2-0/Zookeeper/Zookeeper_full.log",
+      "model_sha256": "ba66fc5ae7540fc3abe6267788847620fc1baab4d75e2122501215378b36f817",
+      "sample_sha256": "9cbeeb0a5452abacc4c3e109e77728cc054af2ebd06b7bc5076efa5439404cd4",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 0,
+      "fraction_flagged": 0.0,
+      "adapter_checked": 20
+    },
+    "windows_outlier": {
+      "source": "loghub-master/Windows/Windows_2k.log",
+      "model_sha256": "243273c8dd184475772ddaec60739997b1e58e83dcea9e935cbc6445a9446637",
+      "sample_sha256": "acad22a84ad4235a0f5c46b9ecf41ee7a137454f2b5aade83b0d9939d9e28429",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 0,
+      "fraction_flagged": 0.0,
+      "adapter_checked": 20
+    },
+    "android_v1_outlier": {
+      "source": "Android_v1.zip:Android.log",
+      "model_sha256": "33a221822009ef0f1fb536c957fee0ce992adcd38e57358d8322a913b4574f26",
+      "sample_sha256": "832f73eacb2e3c8b9f14ab22de97e8e904187e0208bfab902c26a5a0e9450468",
+      "sample_count": 1000,
+      "scored": 1000,
+      "unscored": 0,
+      "flagged_as_outlier": 1,
+      "fraction_flagged": 0.001,
+      "adapter_checked": 20
+    }
+  }
+}

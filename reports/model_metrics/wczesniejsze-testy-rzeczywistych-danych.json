@@ -1,0 +1,526 @@
+{
+  "hdfs": {
+    "dataset": "Loghub 2.0 HDFS + Loglizer block labels",
+    "seed": 20261214,
+    "labels_sha256": "78de297d3862e37295951484028c1749bee4e3f06c2d563242c9d1999ff1abb0",
+    "sample_block_ids_sha256": "e78120ea181b77fac1c3d02205ffef4bb1dd9b847ce4ad787a1389dce14c6059",
+    "previous_model_split_blocks_excluded": 6000,
+    "previous_early_sample_excluded": 300,
+    "selected_per_class": 1000,
+    "selected_lines": 36705,
+    "mapped_lines": 36705,
+    "results": {
+      "hdfs_v1_tfidf_logreg": {
+        "confusion_normal_alert": [
+          [
+            999,
+            1
+          ],
+          [
+            52,
+            948
+          ]
+        ],
+        "n": 2000,
+        "accuracy": 0.9735,
+        "precision": 0.9989462592202318,
+        "recall": 0.948,
+        "false_positive_rate": 0.001,
+        "unscored": 0,
+        "production_adapter_check_blocks": 20,
+        "training_overlap": "excluded for Loghub 2.0 model; unknown for older models"
+      },
+      "hdfs_v1_count_logreg": {
+        "confusion_normal_alert": [
+          [
+            999,
+            1
+          ],
+          [
+            127,
+            873
+          ]
+        ],
+        "n": 2000,
+        "accuracy": 0.936,
+        "precision": 0.9988558352402745,
+        "recall": 0.873,
+        "false_positive_rate": 0.001,
+        "unscored": 0,
+        "production_adapter_check_blocks": 20,
+        "training_overlap": "excluded for Loghub 2.0 model; unknown for older models"
+      },
+      "hdfs_v1_tfidf_linearsvc": {
+        "confusion_normal_alert": [
+          [
+            999,
+            1
+          ],
+          [
+            193,
+            807
+          ]
+        ],
+        "n": 2000,
+        "accuracy": 0.903,
+        "precision": 0.9987623762376238,
+        "recall": 0.807,
+        "false_positive_rate": 0.001,
+        "unscored": 0,
+        "production_adapter_check_blocks": 20,
+        "training_overlap": "excluded for Loghub 2.0 model; unknown for older models"
+      },
+      "hdfs_v1_loghub20_logreg": {
+        "confusion_normal_alert": [
+          [
+            995,
+            5
+          ],
+          [
+            50,
+            950
+          ]
+        ],
+        "n": 2000,
+        "accuracy": 0.9725,
+        "precision": 0.9947643979057592,
+        "recall": 0.95,
+        "false_positive_rate": 0.005,
+        "unscored": 0,
+        "production_adapter_check_blocks": 20,
+        "training_overlap": "excluded for Loghub 2.0 model; unknown for older models"
+      }
+    }
+  },
+  "bgl": {
+    "dataset": "/Volumes/T7/loghub2-0/BGL/BGL_full.log",
+    "start_line_inclusive_1_based": 3798371,
+    "end_line_inclusive_1_based": 4631261,
+    "invalid": {},
+    "metrics": {
+      "confusion_normal_alert": [
+        [
+          786818,
+          25
+        ],
+        [
+          835,
+          45213
+        ]
+      ],
+      "n": 832891,
+      "accuracy": 0.998967451923481,
+      "precision": 0.9994473672576153,
+      "recall": 0.9818667477414872,
+      "false_positive_rate": 3.177253912152742e-05
+    },
+    "by_label_no_alert_alert": {
+      "-": [
+        786818,
+        25
+      ],
+      "KERNNOETH": [
+        0,
+        2
+      ],
+      "KERNMC": [
+        0,
+        66
+      ],
+      "KERNRTSP": [
+        0,
+        90
+      ],
+      "KERNPAN": [
+        0,
+        2
+      ],
+      "MONPOW": [
+        9,
+        0
+      ],
+      "KERNTERM": [
+        0,
+        5120
+      ],
+      "KERNREC": [
+        0,
+        5120
+      ],
+      "KERNSTOR": [
+        0,
+        3
+      ],
+      "APPTORUS": [
+        8,
+        0
+      ],
+      "KERNSOCK": [
+        0,
+        87
+      ],
+      "APPCHILD": [
+        0,
+        32
+      ],
+      "KERNSERV": [
+        0,
+        94
+      ],
+      "APPSEV": [
+        0,
+        27870
+      ],
+      "KERNMNTF": [
+        0,
+        2440
+      ],
+      "APPRES": [
+        0,
+        2256
+      ],
+      "APPTO": [
+        0,
+        1991
+      ],
+      "MASABNORM": [
+        0,
+        19
+      ],
+      "KERNDTLB": [
+        0,
+        11
+      ],
+      "LINKBLL": [
+        0,
+        2
+      ],
+      "MMCS": [
+        2,
+        0
+      ],
+      "LINKIAP": [
+        0,
+        8
+      ],
+      "APPOUT": [
+        816,
+        0
+      ]
+    },
+    "production_adapter_check_lines": 100,
+    "first_two_million_label_counts": null
+  },
+  "thunderbird": {
+    "dataset": "/Volumes/T7/loghub2-0/Thunderbird/Thunderbird_full.log",
+    "start_line_inclusive_1_based": 2000001,
+    "end_line_inclusive_1_based": 4000000,
+    "invalid": {},
+    "metrics": {
+      "confusion_normal_alert": [
+        [
+          1999981,
+          5
+        ],
+        [
+          14,
+          0
+        ]
+      ],
+      "n": 2000000,
+      "accuracy": 0.9999905,
+      "precision": 0.0,
+      "recall": 0.0,
+      "false_positive_rate": 2.500017500122501e-06
+    },
+    "by_label_no_alert_alert": {
+      "-": [
+        1999981,
+        5
+      ],
+      "ECC": [
+        1,
+        0
+      ],
+      "CPU": [
+        6,
+        0
+      ],
+      "EXT_FS": [
+        7,
+        0
+      ]
+    },
+    "production_adapter_check_lines": 100,
+    "first_two_million_label_counts": {
+      "-": 1999991,
+      "ECC": 4,
+      "CPU": 5
+    }
+  },
+  "hadoop_cv": {
+    "dataset": "Hadoop.zip",
+    "method": "5-fold stratified cross-validation by application, unfitted clones of saved pipeline",
+    "warning": "Final saved model was fitted on all these applications; this evaluates the training procedure, not the saved model on independent jobs.",
+    "n_applications": 55,
+    "confusion_normal_anomaly": [
+      [
+        4,
+        7
+      ],
+      [
+        3,
+        41
+      ]
+    ],
+    "accuracy": 0.8181818181818182,
+    "precision": 0.8541666666666666,
+    "recall": 0.9318181818181818,
+    "false_positive_rate": 0.6363636363636364,
+    "max_lines_in_application": 100648,
+    "applications_over_10000_lines": 3,
+    "production_adapter_checks": 2
+  },
+  "openstack_group_cv": {
+    "dataset": "OpenStack.tar.gz",
+    "method": "4 group-held-out folds; three anomaly instances train, one test; normal source files separate",
+    "training": "unfitted clones of saved model pipeline, not the saved model itself",
+    "limitations": [
+      "Only four anomaly instances from one dataset; line labels indicate association with an abnormal instance.",
+      "The same two sampled normal groups recur across folds; their counts must not be added as independent cases.",
+      "All four anomaly instances were used to fit the saved artifact."
+    ],
+    "production_adapter_checks": 20,
+    "folds": [
+      {
+        "held_out_instance": 1,
+        "train_negative_file": 1,
+        "test_negative_file": 2,
+        "train_positive_lines": 84,
+        "test_positive_lines": 28,
+        "matrix_normal_anomaly": [
+          [
+            10000,
+            0
+          ],
+          [
+            0,
+            28
+          ]
+        ],
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0
+      },
+      {
+        "held_out_instance": 2,
+        "train_negative_file": 2,
+        "test_negative_file": 1,
+        "train_positive_lines": 84,
+        "test_positive_lines": 28,
+        "matrix_normal_anomaly": [
+          [
+            10000,
+            0
+          ],
+          [
+            0,
+            28
+          ]
+        ],
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0
+      },
+      {
+        "held_out_instance": 3,
+        "train_negative_file": 1,
+        "test_negative_file": 2,
+        "train_positive_lines": 84,
+        "test_positive_lines": 28,
+        "matrix_normal_anomaly": [
+          [
+            10000,
+            0
+          ],
+          [
+            0,
+            28
+          ]
+        ],
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0
+      },
+      {
+        "held_out_instance": 4,
+        "train_negative_file": 2,
+        "test_negative_file": 1,
+        "train_positive_lines": 84,
+        "test_positive_lines": 28,
+        "matrix_normal_anomaly": [
+          [
+            10000,
+            0
+          ],
+          [
+            0,
+            28
+          ]
+        ],
+        "recall": 1.0,
+        "false_positive_rate": 0.0,
+        "precision": 1.0
+      }
+    ]
+  },
+  "outliers": {
+    "method": "1000 byte-spaced lines in each Loghub 2.0 file; first 1000 lines for Android v1",
+    "limitations": [
+      "Unlabeled data: flagged fraction is not precision, recall or accuracy.",
+      "Sampling is not uniform by line and may overlap training data.",
+      "Thunderbird raw lines contain the dataset label; its outlier model was trained with that label.",
+      "No compatible Android v2, Windows or HDFS v2 source was located."
+    ],
+    "models": {
+      "mac_outlier": {
+        "source": "Mac/Mac_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 24,
+        "fraction_flagged": 0.024,
+        "production_adapter_checked": 20
+      },
+      "linux_outlier": {
+        "source": "Linux/Linux_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 12,
+        "fraction_flagged": 0.012,
+        "production_adapter_checked": 20
+      },
+      "ssh_outlier": {
+        "source": "OpenSSH/OpenSSH_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 3,
+        "fraction_flagged": 0.003,
+        "production_adapter_checked": 20
+      },
+      "apache_outlier": {
+        "source": "Apache/Apache_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 11,
+        "fraction_flagged": 0.011,
+        "production_adapter_checked": 20
+      },
+      "hpc_outlier": {
+        "source": "HPC/HPC_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 5,
+        "fraction_flagged": 0.005,
+        "production_adapter_checked": 20
+      },
+      "healthapp_outlier": {
+        "source": "HealthApp/HealthApp_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 7,
+        "fraction_flagged": 0.007,
+        "production_adapter_checked": 20
+      },
+      "proxifier_outlier": {
+        "source": "Proxifier/Proxifier_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 12,
+        "fraction_flagged": 0.012,
+        "production_adapter_checked": 20
+      },
+      "spark_outlier": {
+        "source": "Spark/Spark_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 0,
+        "fraction_flagged": 0.0,
+        "production_adapter_checked": 20
+      },
+      "thunderbird_outlier": {
+        "source": "Thunderbird/Thunderbird_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 21,
+        "fraction_flagged": 0.021,
+        "production_adapter_checked": 20
+      },
+      "zookeeper_outlier": {
+        "source": "Zookeeper/Zookeeper_full.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 0,
+        "fraction_flagged": 0.0,
+        "production_adapter_checked": 20
+      },
+      "android_v1_outlier": {
+        "source": "Android_v1.zip:Android.log",
+        "sample_count": 1000,
+        "scored": 1000,
+        "unscored": 0,
+        "flagged_as_outlier": 1,
+        "fraction_flagged": 0.001,
+        "production_adapter_checked": 20
+      }
+    }
+  },
+  "line_adapters": {
+    "bgl_alert": {
+      "categories_checked": [
+        "-",
+        "APPCHILD",
+        "APPOUT",
+        "APPRES",
+        "APPSEV",
+        "APPTO",
+        "APPTORUS",
+        "KERNDTLB",
+        "KERNMC",
+        "KERNMNTF",
+        "KERNNOETH",
+        "KERNPAN",
+        "KERNREC",
+        "KERNRTSP",
+        "KERNSERV",
+        "KERNSOCK",
+        "KERNSTOR",
+        "KERNTERM",
+        "LINKBLL",
+        "LINKIAP",
+        "MASABNORM",
+        "MMCS",
+        "MONPOW"
+      ],
+      "passed": true
+    },
+    "thunderbird_alert": {
+      "categories_checked": [
+        "-",
+        "CPU",
+        "ECC",
+        "EXT_FS"
+      ],
+      "passed": true
+    }
+  }
+}

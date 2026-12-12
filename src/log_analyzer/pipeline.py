@@ -6,6 +6,8 @@ from uuid import NAMESPACE_URL, uuid5
 from log_analyzer.contracts import AnalysisResponse, AnalyzeRequest, Finding
 from log_analyzer.parsing.parser import group_events, parse_logs
 from log_analyzer.detection.rules import evaluate_hdfs, evaluate_ssh
+from log_analyzer.detection.text_rules import evaluate_text_rules
+from log_analyzer.detection.analysis_routing import predict_selected_lines
 from log_analyzer.contracts import ModelPredictionRequest
 from log_analyzer.detection.model_inference import predict_with_model
 from log_analyzer.detection.model_registry import get_model_spec
@@ -13,27 +15,34 @@ from log_analyzer.detection.model_selection import detect_model
 
 
 def _evaluate_model(events, groups, analysis_id: str, model_id: str, log_format: str,
-                    data_scope: Literal["unknown", "sample", "complete"]):
+                    data_scope: Literal["unknown", "sample", "complete"], rule_event_ids: set[str]):
     try:
         spec = get_model_spec(model_id)
     except ValueError as error:
-        return groups, [], "not_configured", str(error)
+        return groups, [], "not_configured", str(error), [], set()
     is_hdfs_model = spec["input_type"] in {"hdfs_logs", "hdfs_event_sequences"}
     is_ssh_model = log_format == "ssh" and model_id == "ssh_outlier"
     if log_format == "hdfs" and not is_hdfs_model:
-        return groups, [], "not_configured", "Wybrany model nie obsługuje grup BlockID. Wybierz model HDFS_v1."
+        return groups, [], "not_configured", "Wybrany model nie obsługuje grup BlockID. Wybierz model HDFS_v1.", [], set()
     if log_format == "ssh" and not is_ssh_model:
-        return groups, [], "not_configured", "Do analizy parserem SSH wybierz model SSH Isolation Forest."
+        return groups, [], "not_configured", "Do analizy parserem SSH wybierz model SSH Isolation Forest.", [], set()
     try:
-        model_result = predict_with_model(ModelPredictionRequest(
-            model_id=model_id, logs=[event.raw for event in events], data_scope=data_scope))
+        request = ModelPredictionRequest(model_id=model_id, logs=[event.raw for event in events], data_scope=data_scope)
+        if is_ssh_model:
+            indices = [index for index, event in enumerate(events) if event.event_id not in rule_event_ids]
+            if not indices:
+                return groups, [], "not_run", "Wszystkie wpisy zostały wskazane przez reguły; modelu nie uruchomiono.", [], set()
+            model_result = predict_selected_lines(request, indices, predict_with_model)
+        else:
+            model_result = predict_with_model(request)
     except FileNotFoundError:
-        return groups, [], "not_configured", f"Brak artefaktu {spec['title']} w katalogu models/."
+        return groups, [], "not_configured", f"Brak artefaktu {spec['title']} w katalogu models/.", [], set()
     except (OSError, EOFError, ImportError, AttributeError) as error:
-        return groups, [], "not_configured", f"Nie można wczytać modelu {spec['title']}: {error}"
+        return groups, [], "not_configured", f"Nie można wczytać modelu {spec['title']}: {error}", [], set()
     predictions = {item.item_id: item for item in model_result.predictions}
     events_by_id = {event.event_id: event for event in events}
     prediction_by_event = {}
+    model_event_ids = set()
     if is_ssh_model:
         for item in model_result.predictions:
             if not item.item_id.startswith("linia "):
@@ -44,6 +53,7 @@ def _evaluate_model(events, groups, analysis_id: str, model_id: str, log_format:
                 continue
             if 0 <= source_index < len(events):
                 prediction_by_event[events[source_index].event_id] = item
+                model_event_ids.add(events[source_index].event_id)
     scored_groups = []
     findings = []
     skipped = 0
@@ -60,9 +70,15 @@ def _evaluate_model(events, groups, analysis_id: str, model_id: str, log_format:
             group_predictions = []
             prediction = predictions.get(group.group_id)
         if prediction is None:
-            skipped += 1
+            if not is_ssh_model or any(event.event_id not in rule_event_ids for event in group_events):
+                skipped += 1
             scored_groups.append(group)
             continue
+        if not is_ssh_model:
+            if prediction.source_lines is not None:
+                model_event_ids.update(events[index - 1].event_id for index in prediction.source_lines if 1 <= index <= len(events))
+            else:
+                model_event_ids.update(group.event_ids)
         label = prediction.label
         group_score = (
             prediction.score
@@ -124,8 +140,9 @@ def _evaluate_model(events, groups, analysis_id: str, model_id: str, log_format:
         return scored_groups, findings, "partial", (
             f"Model {model_id} ocenił {len(groups) - skipped} z {len(groups)} grup. "
             + " ".join(model_result.warnings)
-        )
-    return scored_groups, findings, model_result.detection_status, " ".join(model_result.warnings) or None
+        ), model_result.unscored_items, model_event_ids
+    return (scored_groups, findings, model_result.detection_status,
+            " ".join(model_result.warnings) or None, model_result.unscored_items, model_event_ids)
 
 
 def analyze(request: AnalyzeRequest) -> AnalysisResponse:
@@ -157,10 +174,14 @@ def analyze(request: AnalyzeRequest) -> AnalysisResponse:
     except ValueError:
         model_title = None
     findings = evaluate_hdfs(events, analysis_id) if request.log_format == "hdfs" else evaluate_ssh(events, analysis_id)
+    findings.extend(evaluate_text_rules(request.log_format, events, analysis_id, include_generic=False))
+    rule_event_ids = {event_id for finding in findings for event_id in finding.event_ids}
+    model_event_ids = set()
     detection_status = "not_configured"
+    unscored_items = []
     if model_id:
-        groups, model_findings, detection_status, model_warning = _evaluate_model(
-            events, groups, analysis_id, model_id, request.log_format, request.data_scope
+        groups, model_findings, detection_status, model_warning, unscored_items, model_event_ids = _evaluate_model(
+            events, groups, analysis_id, model_id, request.log_format, request.data_scope, rule_event_ids
         )
         findings.extend(model_findings)
         if model_warning:
@@ -201,10 +222,14 @@ def analyze(request: AnalyzeRequest) -> AnalysisResponse:
             if event_id in event_lines and event_lines[event_id] is not None
         )),
     }) for finding in findings]
+    events = [event.model_copy(update={
+        "decision_source": ("rules" if event.event_id in rule_event_ids else
+                            "model" if event.event_id in model_event_ids else "unscored"),
+    }) for event in events]
     return AnalysisResponse(
         analysis_id=analysis_id, log_format=request.log_format, events=events,
         detection_status=detection_status,
-        groups=groups, warnings=warnings, findings=findings,
+        groups=groups, warnings=warnings, findings=findings, unscored_items=unscored_items,
         rules_status="completed",
         source_timezone=request.source_timezone, source_year=request.source_year, data_scope=request.data_scope,
         selected_model_id=model_id or None, selected_model_title=model_title,

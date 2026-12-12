@@ -1,8 +1,9 @@
 """Wspólne nazwy i opisy reguł; zapis wykrycia zachowuje użyte opisy."""
 
 from log_analyzer.contracts import Finding, RuleDefinition
+from log_analyzer.detection.signature_rules import SIGNATURES
 
-RULES_VERSION = "log-rules-v3"
+RULES_VERSION = "log-rules-v7"
 EXCEPTION_BURST_COUNT = 3
 EXCEPTION_WINDOW_SECONDS = 300
 LARGE_DELETE_BLOCKS = 50
@@ -20,7 +21,7 @@ RULE_NAMES = {
     "HDFS-003": "Żądanie usunięcia wielu bloków",
     "HDFS-006": "Błąd integralności bloku",
     "HDFS-007": "Powtarzające się błędy tego samego bloku",
-    "HDFS-008": "Błąd operacji transferu lub replikacji bloku",
+    "HDFS-008": "Błąd operacji bloku",
     "SSH-001": "Seria nieudanych logowań z jednego źródła",
     "SSH-002": "Próby logowania do wielu kont z jednego źródła",
     "SSH-003": "Próby logowania do nieistniejących użytkowników",
@@ -34,13 +35,25 @@ RULE_NAMES = {
     "WIN-002": "Nieudane uruchomienie usługi Windows",
     "ANDROID-001": "Wyjątek AndroidRuntime",
 }
+RULE_NAMES.update({rule_id: definition[0] for rule_id, definition in SIGNATURES.items()})
 
 
 def rule_definition(rule_id: str, *, version: str = RULES_VERSION, details: dict | None = None) -> RuleDefinition:
     details = details or {}
     name = RULE_NAMES.get(rule_id, rule_id)
+    if rule_id == "HDFS-008" and version in {"log-rules-v2", "log-rules-v3"}:
+        name = "Błąd operacji transferu lub replikacji bloku"
+    if rule_id in SIGNATURES:
+        if version != "log-rules-v7":
+            description = "Opis tej wersji reguły nie został zapisany. Warunki konkretnego wskazania sprawdź w jego uzasadnieniu."
+        else:
+            _, pattern, sources = SIGNATURES[rule_id]
+            description = (f"Sprawdza wzorzec wyrażenia regularnego `{pattern}` w źródłach: "
+                           f"{', '.join(sources)}. Pomija bezpośrednie zaprzeczenie no/without i przyrostek -free; "
+                           "to sygnał do weryfikacji, nie potwierdzenie awarii.")
+        return RuleDefinition(rule_id=rule_id, version=version, name=name, description=description)
     new_rules = {"LOG-002", "APACHE-001", "APACHE-002", "WIN-001", "WIN-002", "ANDROID-001"}
-    if version not in {"log-rules-v2", RULES_VERSION} or rule_id not in RULE_NAMES or (version == "log-rules-v2" and rule_id in new_rules):
+    if version not in {"log-rules-v2", "log-rules-v3", "log-rules-v4", "log-rules-v5", "log-rules-v6", RULES_VERSION} or rule_id not in RULE_NAMES or (version == "log-rules-v2" and rule_id in new_rules):
         description = "Opis tej wersji reguły nie został zapisany. Warunki konkretnego wskazania sprawdź w jego uzasadnieniu."
     elif rule_id == "HDFS-001":
         description = (
@@ -64,7 +77,9 @@ def rule_definition(rule_id: str, *, version: str = RULES_VERSION, details: dict
     elif rule_id == "HDFS-006":
         description = "Wskazuje jawne komunikaty o uszkodzeniu, niezgodności checksum lub nieudanej weryfikacji bloku. Wymaga sprawdzenia innych replik i logów źródłowych."
     elif rule_id == "HDFS-008":
-        description = "Wskazuje jawny wyjątek, timeout lub błąd operacji transferu/replikacji bloku. Sam komunikat nie dowodzi utraty danych."
+        description = ("Wskazuje jawny wyjątek, timeout lub błąd operacji transferu/replikacji"
+                       + ("/usunięcia" if version in {"log-rules-v4", "log-rules-v5", "log-rules-v6", RULES_VERSION} else "")
+                       + " bloku. Sam komunikat nie dowodzi utraty danych.")
     elif rule_id == "HDFS-007":
         count = details.get("threshold", HDFS_REPEATED_FAILURE_COUNT)
         description = f"Wskazuje co najmniej {count} komunikaty o nieudanej operacji dotyczące tego samego BlockID w przekazanej paczce. Bez kompletnych logów nie oznacza to ciągłej awarii."
@@ -87,8 +102,12 @@ def rule_definition(rule_id: str, *, version: str = RULES_VERSION, details: dict
             "To prosta, wstępna wskazówka tekstowa, nie predykcja modelu ani potwierdzenie awarii; "
             "może wskazywać również wpisy prawidłowe i pomijać inne błędy."
         )
-        if version == RULES_VERSION:
+        if version in {"log-rules-v3", "log-rules-v4", "log-rules-v5", "log-rules-v6", RULES_VERSION}:
             description += " Frazy no error/errors/failure/failures detected lub found nie są same w sobie wskazywane; inne słowa w tym samym wpisie nadal mogą pasować."
+        if version in {"log-rules-v5", "log-rules-v6", RULES_VERSION}:
+            description += " W rozpoznanych wpisach BGL i Thunderbird nie sprawdza etykiety zbioru."
+        if version in {"log-rules-v6", RULES_VERSION}:
+            description += " W BGL nie wskazuje samych statystyk z zerowymi licznikami critical input interrupts i czasu; pozostałe słowa w tym samym wpisie nadal mogą pasować."
     elif rule_id == "LOG-002":
         description = "Wskazuje komunikat 'no space left on device' w logach Apache, Windows, Linux lub Android. Może dotyczyć pojedynczej operacji; sprawdź system plików i wynik operacji."
     elif rule_id == "APACHE-001":

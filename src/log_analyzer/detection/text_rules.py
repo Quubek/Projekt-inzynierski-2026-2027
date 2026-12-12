@@ -6,10 +6,19 @@ from uuid import NAMESPACE_URL, uuid5
 
 from log_analyzer.contracts import Finding, NormalizedEvent
 from log_analyzer.detection.catalog import RULE_NAMES, RULES_VERSION, rule_definition
+from log_analyzer.detection.signature_rules import match_signatures
+from log_analyzer.detection.thunderbird import parse_thunderbird_line
+from log_analyzer.parsing.parser import BGL
 
 
 _ERROR_HINT = re.compile(r"\b(?:error|fatal|exception|fail|failed|failure|critical|denied)\b", re.I)
 _NO_ERRORS = re.compile(r"\bno\s+(?:errors?|failures?)\s+(?:detected|found)\b", re.I)
+_BGL_ZERO_INTERRUPT_STATS = re.compile(
+    r"\b\d+ total interrupts\.\s+0+ critical input interrupts\.\s+"
+    r"0+ microseconds total spent on critical input interrupts,\s+"
+    r"0+ microseconds max time in a critical input interrupt\.",
+    re.I,
+)
 _APACHE = re.compile(r"^\[[^\]\r\n]+\]\s+\[(?:[a-z_]+:)?(?P<level>emerg|alert|crit|error|warn|notice|info|debug)\]\s*(?P<message>.*)$", re.I)
 _WINDOWS = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\s*(?P<level>critical|error|warning|info)\s+(?P<message>.*)$", re.I)
 _ANDROID = re.compile(r"^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+\d+\s+\d+\s+(?P<level>[A-Z])\s+(?P<message>.*)$")
@@ -20,7 +29,7 @@ _ANDROID_EXCEPTION = re.compile(r"^AndroidRuntime\s*:\s*FATAL EXCEPTION\b", re.I
 _NO_SPACE = re.compile(r"\bno space left on device\b", re.I)
 
 
-def _rule_ids(source: str, raw: str) -> tuple[str, ...]:
+def _rule_ids(source: str, raw: str, *, include_generic: bool = True) -> tuple[str, ...]:
     source = source.casefold()
     ids = []
     if source == "apache":
@@ -44,15 +53,28 @@ def _rule_ids(source: str, raw: str) -> tuple[str, ...]:
             ids.append("ANDROID-001")
     if source in {"apache", "windows", "linux", "android v1", "android v2"} and _NO_SPACE.search(raw):
         ids.append("LOG-002")
-    if not ids and _ERROR_HINT.search(_NO_ERRORS.sub("", raw)):
+    ids.extend(match_signatures(source, raw))
+    hint_text = _BGL_ZERO_INTERRUPT_STATS.sub("", raw) if source == "bgl" else raw
+    if include_generic and not ids and _ERROR_HINT.search(_NO_ERRORS.sub("", hint_text)):
         ids.append("LOG-001")
     return tuple(ids)
 
 
-def evaluate_text_rules(source: str, events: list[NormalizedEvent], analysis_id: str) -> list[Finding]:
+def _rule_text(source: str, raw: str) -> str:
+    if source.casefold() == "bgl" and BGL.fullmatch(raw.strip()):
+        return raw.strip().split(maxsplit=6)[6]
+    if source.casefold() == "thunderbird":
+        parsed = parse_thunderbird_line(raw)
+        if parsed is not None:
+            return parsed[2]
+    return raw
+
+
+def evaluate_text_rules(source: str, events: list[NormalizedEvent], analysis_id: str,
+                        *, include_generic: bool = True) -> list[Finding]:
     matches: dict[tuple[str, ...], list[NormalizedEvent]] = defaultdict(list)
     for event in events:
-        ids = _rule_ids(source, event.raw)
+        ids = _rule_ids(source, _rule_text(source, event.raw), include_generic=include_generic)
         if ids:
             matches[ids].append(event)
     findings = []

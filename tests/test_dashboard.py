@@ -9,10 +9,16 @@ from streamlit.testing.v1 import AppTest
 
 from log_analyzer.contracts import EvaluationResults, ModelCatalogResponse, ReportHistory
 from log_analyzer.dashboard import api_client
+from log_analyzer.dashboard.models import _metric_text
 from test_report_history import make_report
 
 
 APP = Path(__file__).resolve().parents[1] / "src/log_analyzer/dashboard/app.py"
+
+
+def test_model_catalog_reads_candidate_test_metrics():
+    assert _metric_text({"test_candidate": {"recall": 0.75}}, "recall") == "75.00%"
+    assert _metric_text({"test_candidate": {"recall": None}}, "recall") == "brak danych"
 
 
 def mock_api(monkeypatch, *, empty=False, error=False):

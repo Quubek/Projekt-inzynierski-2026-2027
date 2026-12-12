@@ -150,13 +150,79 @@ def test_hdfs_unknown_templates_are_partial_and_sources_are_precise(repo_models)
     assert prediction["predictions"][0]["source_lines"] == [1]
     assert prediction["evaluation_mode"] == "experimental"
     assert any("nie znaleziono BlockID" in warning for warning in prediction["warnings"])
+    assert {(item["scope"], item["item_id"]) for item in prediction["unscored_items"]} == {
+        ("line", "linia 2"), ("line", "linia 3"),
+    }
     result = backend.post("/api/v1/analyze", json=payload).json()
     assert result["detection_status"] == "partial"
     assert result["selected_model_id"] == payload["model_id"]
     assert any("Nie dopasowano" in warning for warning in result["warnings"])
+    assert result["unscored_items"] == prediction["unscored_items"]
+    assert backend.get("/api/v1/analyses/" + result["analysis_id"]).json() == result
     model_only = backend.post("/api/v1/analyze/model", json=payload).json()
     assert model_only["groups"][0]["event_ids"] == [model_only["events"][0]["event_id"]]
     assert model_only["groups"][0]["ml_evaluation_mode"] == "experimental"
+    assert model_only["unscored_items"] == prediction["unscored_items"]
+    assert backend.get("/api/v1/analyses/" + model_only["analysis_id"]).json() == model_only
+
+
+def test_hdfs_unscored_blocks_and_secondary_block_inputs(repo_models):
+    backend = TestClient(app)
+    payload = {"model_id": "hdfs_v1_count_logreg", "logs": [
+        line("Received block blk_1 of size 100 from /10.0.0.2 blk_2 blk_3"),
+        line("Received block blk_2 of size 100 from /10.0.0.2"),
+        line("Unknown message for blk_4"),
+    ]}
+    prediction = backend.post("/api/v1/model-predictions", json=payload)
+    assert prediction.status_code == 200
+    result = prediction.json()
+    assert result["detection_status"] == "partial"
+    assert {item["item_id"] for item in result["predictions"]} == {"blk_1", "blk_2"}
+    unscored = {(item["scope"], item["item_id"]): item for item in result["unscored_items"]}
+    assert unscored[("group_input", "linia 1 / blk_2")]["source_lines"] == [1]
+    assert unscored[("group", "blk_3")]["source_lines"] == [1]
+    assert unscored[("group", "blk_4")]["source_lines"] == [3]
+    assert unscored[("line", "linia 3")]["source_lines"] == [3]
+    analysis = backend.post("/api/v1/analyze", json=payload).json()
+    assert analysis["unscored_items"] == result["unscored_items"]
+
+
+def test_dashboard_displays_unscored_model_items(repo_models, monkeypatch):
+    backend = TestClient(app)
+    response = backend.post("/api/v1/analyze", json={"model_id": "hdfs_v1_count_logreg", "logs": [
+        line("Received block blk_1 of size 100 from /10.0.0.2"),
+        line("Unknown message for blk_1"),
+    ]})
+    assert response.status_code == 200
+    result = response.json()
+    connect_dashboard(monkeypatch, backend)
+    page = AppTest.from_file(str(APP), default_timeout=15)
+    page.query_params.update(view="analysis", analysis_id=result["analysis_id"])
+    page.run()
+    assert not page.exception and not page.error
+    assert any("Elementy nieocenione przez model" in item.value for item in page.subheader)
+    table = page.dataframe[0].value
+    assert table.iloc[0]["Element"] == "linia 2"
+    assert table.iloc[0]["Numery wpisów"] == "2"
+    assert "szablonów" in table.iloc[0]["Powód"]
+
+
+def test_dashboard_can_select_new_thunderbird_model(repo_models, monkeypatch):
+    backend = TestClient(app)
+    connect_dashboard(monkeypatch, backend)
+    page = AppTest.from_file(str(APP), default_timeout=15)
+    page.query_params["view"] = "analysis"
+    page.run()
+    page.selectbox(key="analysis_model_id").set_value("thunderbird_alert_loghub20_recall")
+    page.text_area(key="analysis_text").set_value(
+        "- 1131566461 2005.11.09 dn228 Nov 9 12:01:01 dn228/dn228 service: disk error\ninvalid header"
+    )
+    page.button(key="submit_analysis").click().run()
+    assert not page.exception and not page.error
+    page.button(key="confirm_analysis").click().run()
+    assert not page.exception and not page.error
+    assert any("thunderbird_alert_loghub20_recall" in item.value for item in page.caption)
+    assert any("Elementy nieocenione" in item.value for item in page.subheader)
 
 
 def test_hdfs_model_receives_rule_matched_events_and_full_sequence(fake_models, monkeypatch):
@@ -178,7 +244,7 @@ def test_hdfs_model_receives_rule_matched_events_and_full_sequence(fake_models, 
     assert {finding["source"] for finding in result["findings"]} == {"rules", "ml"}
 
 
-def test_ssh_model_receives_all_rule_matched_events_and_keeps_both_sources(monkeypatch):
+def test_ssh_model_receives_only_unmatched_events(monkeypatch):
     from log_analyzer import pipeline
     from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
 
@@ -187,27 +253,52 @@ def test_ssh_model_receives_all_rule_matched_events_and_keeps_both_sources(monke
     def predict(request):
         received.extend(request.logs)
         return ModelPredictionResponse(model_id="ssh_outlier", title="SSH", dataset="SSH", task="test",
-            training_type="unsupervised", detection_status="completed", input_count=5, predicted_count=5,
+            training_type="unsupervised", detection_status="completed", input_count=1, predicted_count=1,
             anomaly_count=1, note="test", predictions=[
-                ModelPredictionItem(item_id=f"linia {i}", label="anomaly" if i == 1 else "normal",
-                                    score_type="outlier_score", score=0.5)
-                for i in range(1, 6)
+                ModelPredictionItem(item_id="linia 1", label="anomaly", score_type="outlier_score", score=0.5)
             ])
 
     monkeypatch.setattr(pipeline, "predict_with_model", predict)
     logs = [f"Dec  2 10:00:{i:02d} host01 sshd[123]: Failed password for admin from 198.51.100.7 port 5000 ssh2"
             for i in range(5)]
+    logs.append("Dec  2 10:01:00 host01 sshd[124]: session closed for user admin")
     backend = TestClient(app)
     response = backend.post("/api/v1/analyze", json={
         "logs": logs, "log_format": "ssh", "source_year": 2026, "model_id": "ssh_outlier",
     })
     assert response.status_code == 200
     result = response.json()
-    assert received == logs and result["detection_status"] == "completed"
+    assert received == logs[5:] and result["detection_status"] == "completed"
     rule = next(item for item in result["findings"] if "SSH-001" in item["rule_ids"])
     model = next(item for item in result["findings"] if item["source"] == "ml")
     assert rule["source_lines"] == [1, 2, 3, 4, 5]
-    assert model["source_lines"] == [1]
+    assert model["source_lines"] == [6]
+    assert [event["decision_source"] for event in result["events"]] == ["rules"] * 5 + ["model"]
+    assert backend.get("/api/v1/analyses/" + result["analysis_id"]).json() == result
+
+
+def test_ssh_partial_host_group_preserves_unscored_line(repo_models, monkeypatch):
+    from log_analyzer.detection import model_inference
+
+    def predict(artifact, text):
+        if "unknown_token" in text:
+            raise model_inference.NoKnownFeaturesError("Wiersz nie zawiera cech znanych modelowi.")
+        return "normal", -0.2, "outlier_score"
+
+    monkeypatch.setattr(model_inference, "_prediction_result", predict)
+    backend = TestClient(app)
+    response = backend.post("/api/v1/analyze", json={
+        "log_format": "ssh", "model_id": "ssh_outlier", "logs": [
+            "Dec  2 10:00:00 host01 sshd[123]: heartbeat ok",
+            "Dec  2 10:00:01 host01 sshd[123]: unknown_token",
+        ],
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["detection_status"] == "partial"
+    assert result["groups"][0]["ml_prediction"] == "normal"
+    assert result["unscored_items"][0]["source_lines"] == [2]
+    assert not [item for item in result["findings"] if item["source"] == "ml"]
     assert backend.get("/api/v1/analyses/" + result["analysis_id"]).json() == result
 
 

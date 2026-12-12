@@ -47,6 +47,13 @@ pre {max-height:480px;overflow:auto;padding:12px;border:1px solid #475569;border
   <div id="completion" class="notice"></div>
   <div id="warnings"></div>
 
+  <section id="unscored-section" hidden>
+    <h2>Elementy nieocenione przez model <small id="unscored-count"></small></h2>
+    <p>Nie sklasyfikowano ich jako normalnych ani anomalnych. Ocena grupy może dotyczyć tylko części jej wpisów; reguły są sprawdzane osobno.</p>
+    <p>Numery odnoszą się do wpisów wejściowych. Jeden wpis może występować także jako część grupy; pełne listy numerów są w JSON.</p>
+    <div class="table" id="unscored"></div>
+  </section>
+
   <h2>Wykrycia <small id="findings-count"></small></h2>
   <div class="table" id="findings"></div>
 
@@ -76,6 +83,7 @@ const show = value => (value === null || value === undefined || value === '' ? '
 const score = value => (value === null || value === undefined ? null : Number(value).toFixed(3));
 const priorities = {unassessed: 'Nie oceniono', low: 'Niski', medium: 'Średni', high: 'Wysoki', critical: 'Krytyczny'};
 const sources = {rules: 'Reguły', ml: 'Model ML', both: 'Reguły + model'};
+const decisionSources = {rules: 'Reguły', model: 'Model ML', unscored: 'Nie oceniono'};
 
 function badge(value) {
   const span = document.createElement('span');
@@ -135,10 +143,10 @@ function csvCell(value) {
 }
 function eventsCsv() {
   const header = ['source_line', 'timestamp', 'timestamp_local', 'host', 'log_level', 'component', 'event_type',
-    'source_ip', 'destination_ip', 'block_ids', 'raw'];
+    'source_ip', 'destination_ip', 'block_ids', 'decision_source', 'raw'];
   const rows = result.events.map(event => [event.source_line, event.timestamp, event.timestamp_local, event.host,
     event.log_level, event.component, event.event_type, event.source_ip, event.destination_ip,
-    (event.block_ids || []).join(' '), event.raw]);
+    (event.block_ids || []).join(' '), event.decision_source, event.raw]);
   return '\ufeff' + [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
 }
 function addresses(event) {
@@ -159,13 +167,16 @@ function renderEvents() {
     {label: 'Host', get: event => event.host},
     {label: 'Komponent', get: event => event.component},
     {label: 'Operacja', get: event => event.event_type},
+    {label: 'Źródło oceny', get: event => decisionSources[event.decision_source] || 'Nie zapisano'},
     {label: 'Adresy', get: addresses},
     {label: 'Log', get: event => event.raw, className: 'log'},
   ], matching.slice(0, MAX_ROWS), 'Brak wpisów spełniających filtry.');
 }
 function mlText(group) {
   if (!group.ml_prediction) return 'Nie oceniono';
-  const label = (group.ml_prediction === 'anomaly' ? 'Wskazanie modelu' : 'Bez wskazania modelu') +
+  const labels = {alert: 'Alert modelu', no_alert: 'Brak alertu modelu', anomaly: 'Wskazanie modelu: anomalia',
+    normal: 'Bez wskazania modelu', failure: 'Wskazanie modelu: awaria'};
+  const label = (labels[group.ml_label] || (group.ml_prediction === 'anomaly' ? 'Wskazanie modelu' : 'Bez wskazania modelu')) +
     (group.ml_evaluation_mode === 'experimental' ? ' (eksperymentalnie)' : '');
   const value = group.ml_score_type === 'outlier_score' ? group.ml_outlier_score : group.ml_score;
   return `${label} · ${scoreText(group.ml_score_type, value)}`;
@@ -191,7 +202,7 @@ function render() {
     box.append(strong, caption);
     return box;
   }));
-  const mlStatus = {completed: 'Model zakończył ocenę.', partial: 'Model ocenił tylko część elementów.', not_configured: 'Predykcja ML nie została wykonana.'}[result.detection_status] || result.detection_status;
+  const mlStatus = {completed: 'Model zakończył ocenę.', partial: 'Model ocenił tylko część elementów.', not_configured: 'Predykcja ML nie została wykonana.', not_run: 'Modelu nie uruchomiono: wpisy wskazały reguły.'}[result.detection_status] || result.detection_status;
   const rules = {completed: 'Reguły sprawdzone.', unsupported: 'Reguły nie dotyczą tego formatu.', not_run: 'Reguły nie były uruchamiane.'}[result.rules_status] || result.rules_status;
   byId('completion').textContent = `${mlStatus} ${rules} Wynik nie rozstrzyga, czy doszło do awarii lub ataku. Priorytety ML są orientacyjne.`
     + (result.selected_model_id ? ` Wybrany model: ${result.selected_model_title || result.selected_model_id} (${result.selected_model_id}).` : '')
@@ -208,6 +219,22 @@ function render() {
     box.className = 'notice error';
     box.textContent = 'Ta starsza analiza może zawierać błędnie zinterpretowane wyniki Isolation Forest. Przeprowadź analizę ponownie.';
     byId('warnings').prepend(box);
+  }
+
+  const unscored = result.unscored_items || [];
+  byId('unscored-section').hidden = !unscored.length;
+  if (unscored.length) {
+    byId('unscored-count').textContent = `(${unscored.length}${unscored.length > MAX_ROWS ? `, pokazano ${MAX_ROWS} — pobierz JSON` : ''})`;
+    const scopes = {line: 'Wpis', group: 'Grupa', group_input: 'Wpis w grupie'};
+    renderTable('unscored', [
+      {label: 'Element', get: item => item.item_id},
+      {label: 'Zakres', get: item => scopes[item.scope] || item.scope},
+      {label: 'Numery wpisów', get: item => {
+        const lines = item.source_lines || [];
+        return lines.slice(0, 30).join(', ') + (lines.length > 30 ? ` … (+${lines.length - 30})` : '');
+      }},
+      {label: 'Powód', get: item => item.reason},
+    ], unscored.slice(0, MAX_ROWS), '');
   }
 
   byId('findings-count').textContent = `(${result.findings.length})`;

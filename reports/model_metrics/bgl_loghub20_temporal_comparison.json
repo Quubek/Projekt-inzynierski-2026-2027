@@ -1,0 +1,54 @@
+{
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "test_lines_inclusive": [
+    3705009,
+    4631261
+  ],
+  "invalid_lines": 0,
+  "adapter_checked_lines": 20,
+  "results": [
+    {
+      "model_id": "bgl_alert",
+      "model_sha256": "cc11ca1641b9c2b126a752f1a696454298104f3c70b7ba516c708ebe4278714f",
+      "confusion_normal_alert": [
+        [
+          880180,
+          25
+        ],
+        [
+          835,
+          45213
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.9994473672576153,
+      "recall": 0.9818667477414872,
+      "false_positive_rate": 2.840247442357178e-05
+    },
+    {
+      "model_id": "bgl_alert_loghub20_train_only",
+      "model_sha256": "d50bd84b255ec5c59ae35aafa5653c32fd016922596141373ba27a489485e151",
+      "confusion_normal_alert": [
+        [
+          880090,
+          115
+        ],
+        [
+          886,
+          45162
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.9974600790688429,
+      "recall": 0.9807592077831828,
+      "false_positive_rate": 0.0001306513823484302
+    }
+  ],
+  "limitations": [
+    "Nowy model testowano na późniejszych liniach tego samego zbioru; wzorce mogą się powtarzać.",
+    "Starszy model mógł być trenowany na danych testowych i używał wag z całego oryginalnego zbioru.",
+    "Porównanie nie jest niezależnym testem nowego systemu ani dowodem ogólnej przewagi modelu."
+  ]
+}

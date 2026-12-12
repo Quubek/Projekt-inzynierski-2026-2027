@@ -35,7 +35,12 @@ def ml_score_text(score_type, score):
 def ml_group_text(group):
     if not group.ml_prediction:
         return "Nie oceniono"
-    label = "Wskazanie modelu" if group.ml_prediction == "anomaly" else "Bez wskazania modelu"
+    labels = {
+        "alert": "Alert modelu", "no_alert": "Brak alertu modelu",
+        "anomaly": "Wskazanie modelu: anomalia", "normal": "Bez wskazania modelu",
+        "failure": "Wskazanie modelu: awaria",
+    }
+    label = labels.get(group.ml_label) or ("Wskazanie modelu" if group.ml_prediction == "anomaly" else "Bez wskazania modelu")
     if group.ml_evaluation_mode == "experimental":
         label += " (eksperymentalnie)"
     score = group.ml_outlier_score if group.ml_score_type == "outlier_score" else group.ml_score

@@ -1,0 +1,108 @@
+{
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "model_sha256": "d50bd84b255ec5c59ae35aafa5653c32fd016922596141373ba27a489485e151",
+  "test_lines_inclusive": [
+    3705009,
+    4631261
+  ],
+  "unscored_model": 0,
+  "results": {
+    "model": {
+      "confusion_normal_alert": [
+        [
+          880090,
+          115
+        ],
+        [
+          886,
+          45162
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.9974600790688429,
+      "recall": 0.9807592077831828,
+      "fpr": 0.0001306513823484302,
+      "f1": 0.9890391459074733
+    },
+    "v6_rules": {
+      "confusion_normal_alert": [
+        [
+          772059,
+          108146
+        ],
+        [
+          0,
+          46048
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.2986367822353658,
+      "recall": 1.0,
+      "fpr": 0.12286455996046376,
+      "f1": 0.45992349257398546
+    },
+    "v7_rules": {
+      "confusion_normal_alert": [
+        [
+          772059,
+          108146
+        ],
+        [
+          0,
+          46048
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.2986367822353658,
+      "recall": 1.0,
+      "fpr": 0.12286455996046376,
+      "f1": 0.45992349257398546
+    },
+    "v6_or_model": {
+      "confusion_normal_alert": [
+        [
+          772059,
+          108146
+        ],
+        [
+          0,
+          46048
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.2986367822353658,
+      "recall": 1.0,
+      "fpr": 0.12286455996046376,
+      "f1": 0.45992349257398546
+    },
+    "v7_cascade": {
+      "confusion_normal_alert": [
+        [
+          772059,
+          108146
+        ],
+        [
+          0,
+          46048
+        ]
+      ],
+      "scored": 926253,
+      "unscored": 0,
+      "precision": 0.2986367822353658,
+      "recall": 1.0,
+      "fpr": 0.12286455996046376,
+      "f1": 0.45992349257398546
+    }
+  },
+  "limitations": [
+    "Te dane były już badane; nie jest to niezależny ani ślepy test.",
+    "Reguły oceniono bez kolumny etykiety, na tych samych liniach co model.",
+    "Wszystkie metody porównano tylko na liniach, które model mógł ocenić.",
+    "Wierszowa kaskada jest równoważna sumie sygnałów reguły i modelu; nie jest wspólnym prawdopodobieństwem.",
+    "Etykiety logów nie potwierdzają awarii ani ich braku."
+  ]
+}

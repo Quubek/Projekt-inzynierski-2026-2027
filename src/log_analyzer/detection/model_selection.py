@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from log_analyzer.detection.model_registry import get_model_spec
+from log_analyzer.parsing.parser import HDFS
 
 _BGL = re.compile(
     r"^\S+\s+\d{9,}\s+\d{4}\.\d{2}\.\d{2}\s+\S+\s+"
@@ -44,7 +45,11 @@ def detect_model(logs: list[str], log_format: str = "raw") -> dict:
     elif _BGL.search(sample):
         selected, reason, confidence = "bgl_alert", "Rozpoznano typowy układ kolumn zbioru BGL.", "high"
     elif _THUNDERBIRD.search(sample):
-        selected, reason, confidence = "thunderbird_outlier", "Rozpoznano format logów superkomputera Thunderbird; wybierz zadanie modelu świadomie.", "medium"
+        reason = (
+            "Rozpoznano Thunderbird. Wybierz model ręcznie: starszy detektor był trenowany "
+            "z etykietą, a wariant bez niej pominął 258 alertów w teście. "
+            "Klasyfikatory alertów także mają ograniczenia opisane w katalogu."
+        )
     elif _BGL_OR_THUNDERBIRD.search(sample):
         reason = "Nie można odróżnić BGL od Thunderbird na podstawie tej próbki. Wybierz model ręcznie."
     elif re.search(r"sshd\[|sshd:|failed password|accepted (?:password|publickey)", lower):
@@ -59,7 +64,7 @@ def detect_model(logs: list[str], log_format: str = "raw") -> dict:
         selected, reason, confidence = "zookeeper_outlier", "Rozpoznano komponenty ZooKeeper.", "high"
     elif "org.apache.spark" in lower or "sparkcontext" in lower:
         selected, reason, confidence = "spark_outlier", "Rozpoznano komponenty Apache Spark.", "high"
-    elif "hadoop-hdfs-datanode" in lower or "blockpool" in lower or "bp-" in lower:
+    elif "hadoop-hdfs-datanode" in lower or "blockpool" in lower:
         selected, reason, confidence = "hdfs_v2_outlier", "Rozpoznano format HDFS_v2 / BlockPool.", "medium"
     elif "application_" in lower and ("mrappmaster" in lower or "org.apache.hadoop" in lower):
         selected, reason, confidence = "hadoop_application", "Rozpoznano logi aplikacji Hadoop z identyfikatorem application/job.", "high"
@@ -73,8 +78,10 @@ def detect_model(logs: list[str], log_format: str = "raw") -> dict:
         selected, reason, confidence = "mac_outlier", "Rozpoznano komponenty macOS.", "medium"
     elif "systemd" in lower or "kernel:" in lower or " crond" in lower or " cron[" in lower:
         selected, reason, confidence = "linux_outlier", "Rozpoznano typowe wpisy systemowe Linux.", "medium"
-    elif "hdfs" in lower or re.search(r"\bblk_-?\d+", lower):
-        selected, reason, confidence = "hdfs_v1_count_logreg", "Wykryto identyfikatory BlockID/HDFS; wybrano klasyfikator HDFS_v1.", "medium"
+    elif ("hdfs" in lower or re.search(r"\bblk_-?\d+", lower)) and all(
+        HDFS.fullmatch(line) for line in logs[:100]
+    ):
+        selected, reason, confidence = "hdfs_v1_count_logreg", "Rozpoznano nagłówki HDFS_v1 i identyfikatory BlockID/HDFS.", "medium"
 
     if selected is None:
         return {"model_id": None, "title": None, "confidence": confidence, "reason": reason, "input_type": None}

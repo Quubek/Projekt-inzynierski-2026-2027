@@ -1,0 +1,308 @@
+{
+  "test": "synthetic input through /api/v1/model-predictions",
+  "limitations": [
+    "Sztuczne przykłady sprawdzają działanie adapterów, a nie precision ani recall.",
+    "Format i jednostka wejścia różnią się między modelami.",
+    "Liczba unscored_items może obejmować linie wejściowe lub grupy."
+  ],
+  "model_count": 27,
+  "models": {
+    "hdfs_v1_tfidf_logreg": {
+      "model_sha256": "619c96432b0e1d13de6c134f63b80fe85d60aaa5b18f767d1ed34fa9cccc498d",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 1,
+      "unscored_item_count": 2,
+      "statuses": [
+        "partial"
+      ]
+    },
+    "hdfs_v1_count_logreg": {
+      "model_sha256": "21b906d9339ff749d0f2a20841d41783c9f7d6a0e61eca90bd582d7efb014389",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 2,
+      "statuses": [
+        "partial"
+      ]
+    },
+    "hdfs_v1_tfidf_linearsvc": {
+      "model_sha256": "26c967afdce54401c50721757794add564640797a6b6a64f596325b15a6c3599",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 2,
+      "statuses": [
+        "partial"
+      ]
+    },
+    "hdfs_v1_loghub20_logreg": {
+      "model_sha256": "e185803451a8355e0128d24dd618d64ec555c66d4d47c92119af5e724d57492e",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 8,
+      "unscored_item_count": 2,
+      "statuses": [
+        "partial"
+      ]
+    },
+    "bgl_alert": {
+      "model_sha256": "cc11ca1641b9c2b126a752f1a696454298104f3c70b7ba516c708ebe4278714f",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 7,
+      "anomaly_count": 1,
+      "unscored_item_count": 1,
+      "statuses": [
+        "partial"
+      ]
+    },
+    "bgl_alert_loghub20_train_only": {
+      "model_sha256": "d50bd84b255ec5c59ae35aafa5653c32fd016922596141373ba27a489485e151",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 7,
+      "anomaly_count": 1,
+      "unscored_item_count": 1,
+      "statuses": [
+        "partial"
+      ]
+    },
+    "thunderbird_alert": {
+      "model_sha256": "7f15a2fcec954b3b8859ef6dd9545b34277af1c7c22e5216e51b5c81fcf744e4",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "thunderbird_alert_loghub20_recall": {
+      "model_sha256": "0769bad569e4e3c5467dbc1ca1633589a31249a1979d1e54718002b07f007af7",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 1,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "hdfs_v3_tracebench_logreg": {
+      "model_sha256": "07a62b61476bf8b8fcfcc67c63478401af87611b547f57f901921c336ea0baee",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 1,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "hdfs_v3_tracebench_linearsvc": {
+      "model_sha256": "4b15b6f54068565f83854e0ac58be2c330e8b78e8c2ba3a80b105f568e8f55f4",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 1,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "hadoop_application": {
+      "model_sha256": "8cdc6e817f43284d979a36ae398edf4ca1bbe123f63c543a79f8cc8049f98c90",
+      "requests": 8,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 8,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "openstack_line": {
+      "model_sha256": "506c4aeb6f20ad79331c02f8828b0d0d76586442ef2b246876ba009e687db18e",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "thunderbird_clean_outlier": {
+      "model_sha256": "9b9d822fbedf3504586448ac1c67ab52508f787f79c1e4b3cdfa839e1b0a4ecf",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "android_v1_outlier": {
+      "model_sha256": "33a221822009ef0f1fb536c957fee0ce992adcd38e57358d8322a913b4574f26",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "android_v2_outlier": {
+      "model_sha256": "5374a3ec38a577cab05fabbdb56e42d2638049005edc6f3c224f8bf2cfb54f54",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "windows_outlier": {
+      "model_sha256": "243273c8dd184475772ddaec60739997b1e58e83dcea9e935cbc6445a9446637",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "mac_outlier": {
+      "model_sha256": "b5b901fe3571daa8fac4b06ebc795b3a0f74137e68814bcd540fbce0aaf286a1",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "linux_outlier": {
+      "model_sha256": "9c22d531d141320279729a8de81d4a6792b180447f3f783c28a79e4dff0a8f51",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "ssh_outlier": {
+      "model_sha256": "88ca400a36669cf4ca44cbd1d27bd486ccfda11f4d4c9666f5961210b8f601d2",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "apache_outlier": {
+      "model_sha256": "0a0cd2501d4a91cc5d9d035195de4f3e44e3b3b35a585d013c49895254a3d678",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "hdfs_v2_outlier": {
+      "model_sha256": "9891dd5507fcb1127a367ecd2b195105b38acc38fe028393a177f5f592e3a9d8",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "hpc_outlier": {
+      "model_sha256": "e98152b87c2bab38515976fdde52c9adcabdf4986c9c493f215cd4e159314d5f",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "healthapp_outlier": {
+      "model_sha256": "e02230de6fa5394929a08a3c70a6aba38745bed4caa269af4acce264da10f2d5",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "proxifier_outlier": {
+      "model_sha256": "84ee7f8b9051e95c2a6b42116bf7cfe31d932aac6f94b20f760f96a42ded7268",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "spark_outlier": {
+      "model_sha256": "7a5cdadafcdd8e751ef8ff6ea3bca203888e076dfdecbbef5948f847707bdaac",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "thunderbird_outlier": {
+      "model_sha256": "e714d24abf1c2c29c3b0ce3680a9dd25de14dfe5753f6e9a759cfe101d0a4645",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    },
+    "zookeeper_outlier": {
+      "model_sha256": "ba66fc5ae7540fc3abe6267788847620fc1baab4d75e2122501215378b36f817",
+      "requests": 1,
+      "input_count": 8,
+      "predicted_count": 8,
+      "anomaly_count": 0,
+      "unscored_item_count": 0,
+      "statuses": [
+        "completed"
+      ]
+    }
+  }
+}

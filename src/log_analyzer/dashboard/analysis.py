@@ -1,4 +1,4 @@
-"""Jednolity przepływ analizy: reguły, a potem model dla nieobjętych wpisów."""
+"""Jednolity przepływ analizy regułami i modelem."""
 
 import os
 import hashlib
@@ -59,6 +59,7 @@ def render_analysis_result(result: AnalysisResponse) -> None:
     )
     detection_text = {
         "not_configured": "Predykcja ML nie została wykonana.",
+        "not_run": "Modelu nie uruchomiono: wpisy wskazały reguły.",
         "completed": "Wybrany model ML zakończył ocenę.",
         "partial": "Model ML ocenił tylko część danych. Szczegóły znajdują się w uwagach do wyniku.",
     }[result.detection_status]
@@ -75,6 +76,23 @@ def render_analysis_result(result: AnalysisResponse) -> None:
         st.warning("Ta starsza analiza może zawierać błędnie zinterpretowane wyniki Isolation Forest. Przeprowadź analizę ponownie.")
     if result.detection_status != "completed" and result.warnings:
         st.warning("Wynik ML może być niepełny lub niedostępny. Sprawdź uwagi do wyniku poniżej.")
+    if result.unscored_items:
+        st.subheader(f"Elementy nieocenione przez model ({len(result.unscored_items)})")
+        st.warning(
+            "Tych elementów nie sklasyfikowano jako normalnych ani anomalnych. "
+            "Ocena grupy może dotyczyć tylko części jej wpisów. Reguły są sprawdzane osobno."
+        )
+        st.dataframe([{
+            "Element": item.item_id,
+            "Zakres": {"line": "Wpis", "group": "Grupa", "group_input": "Wpis w grupie"}[item.scope],
+            "Numery wpisów": ", ".join(map(str, item.source_lines[:30]))
+            + (f" … (+{len(item.source_lines) - 30})" if len(item.source_lines) > 30 else ""),
+            "Powód": item.reason,
+        } for item in result.unscored_items], hide_index=True, width="stretch")
+        st.caption(
+            "Numery odnoszą się do wpisów wejściowych. Jeden wpis może występować także jako część grupy; "
+            "pełne listy numerów są w sekcji „Pełna odpowiedź analizy”."
+        )
     if result.findings:
         st.button("Przejdź do wykryć tej analizy", key="analysis_findings", on_click=navigate,
                   args=("findings",), kwargs={"analysis_id": result.analysis_id})
@@ -87,6 +105,7 @@ def render_analysis_result(result: AnalysisResponse) -> None:
             "Czas": event_time(event), "Poziom logu": event.log_level or "Nie podano",
             "Komponent": event.component,
             "Operacja": EVENT_TYPES.get(event.event_type, event.event_type),
+            "Źródło oceny": {"rules": "Reguły", "model": "Model ML", "unscored": "Nie oceniono"}.get(event.decision_source, "Nie zapisano"),
             **event_address_columns(event),
         } for event in filtered], hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
             key=f"analysis_events_{result.analysis_id}_{hashlib.sha256('|'.join(e.event_id for e in filtered).encode()).hexdigest()[:12]}")
@@ -429,7 +448,7 @@ def render_analysis() -> None:
                     )
                     model_request = request
                     request_kind = "analysis"
-                    reason += " Aktywne reguły zostaną wykonane pierwsze; model dostanie wyłącznie wpisy bez dopasowania do reguł."
+                    reason += " Reguły i model ocenią te same wpisy; ich wskazania będą pokazane osobno."
                 else:
                     if not logs:
                         raise ValueError("Wklej co najmniej jeden wpis logu.")

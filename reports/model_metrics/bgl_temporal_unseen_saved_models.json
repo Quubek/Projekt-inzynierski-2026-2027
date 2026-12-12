@@ -1,0 +1,141 @@
+{
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "structured_sha256": "a6e612b8e858af6153d1b83221137561097cfddae5b305dbf1fc4e72745ec344",
+  "train_lines": 3705008,
+  "total_lines": 4631261,
+  "train_template_count": 242,
+  "unseen_test_template_count": 77,
+  "counts": {
+    "train_annotation_mismatches": 0,
+    "test_missing_template": 0,
+    "test_invalid_format": 0,
+    "test_content_mismatch": 4,
+    "test_seen_template": 506935,
+    "test_unseen_template": 419314
+  },
+  "unseen_test_categories": {
+    "-": 387554,
+    "MONPOW": 6,
+    "KERNSOCK": 41,
+    "KERNSERV": 94,
+    "APPSEV": 26546,
+    "APPRES": 2256,
+    "APPTO": 1991,
+    "KERNMC": 8,
+    "LINKBLL": 2,
+    "APPOUT": 816
+  },
+  "adapter_checked_lines": 20,
+  "results": [
+    {
+      "model_id": "bgl_alert",
+      "model_sha256": "cc11ca1641b9c2b126a752f1a696454298104f3c70b7ba516c708ebe4278714f",
+      "confusion_normal_alert": [
+        [
+          387546,
+          8
+        ],
+        [
+          822,
+          30938
+        ]
+      ],
+      "scored": 419314,
+      "unscored": {},
+      "precision": 0.9997414851677116,
+      "recall": 0.9741183879093199,
+      "false_positive_rate": 2.0642284688069275e-05,
+      "by_category": {
+        "-": {
+          "no_alert": 387546,
+          "alert": 8
+        },
+        "MONPOW": {
+          "no_alert": 6
+        },
+        "KERNSOCK": {
+          "alert": 41
+        },
+        "KERNSERV": {
+          "alert": 94
+        },
+        "APPSEV": {
+          "alert": 26546
+        },
+        "APPRES": {
+          "alert": 2256
+        },
+        "APPTO": {
+          "alert": 1991
+        },
+        "KERNMC": {
+          "alert": 8
+        },
+        "LINKBLL": {
+          "alert": 2
+        },
+        "APPOUT": {
+          "no_alert": 816
+        }
+      }
+    },
+    {
+      "model_id": "bgl_alert_loghub20_train_only",
+      "model_sha256": "d50bd84b255ec5c59ae35aafa5653c32fd016922596141373ba27a489485e151",
+      "confusion_normal_alert": [
+        [
+          387486,
+          68
+        ],
+        [
+          822,
+          30938
+        ]
+      ],
+      "scored": 419314,
+      "unscored": {},
+      "precision": 0.997806876088499,
+      "recall": 0.9741183879093199,
+      "false_positive_rate": 0.00017545941984858885,
+      "by_category": {
+        "-": {
+          "no_alert": 387486,
+          "alert": 68
+        },
+        "MONPOW": {
+          "no_alert": 6
+        },
+        "KERNSOCK": {
+          "alert": 41
+        },
+        "KERNSERV": {
+          "alert": 94
+        },
+        "APPSEV": {
+          "alert": 26546
+        },
+        "APPRES": {
+          "alert": 2256
+        },
+        "APPTO": {
+          "alert": 1991
+        },
+        "KERNMC": {
+          "alert": 8
+        },
+        "LINKBLL": {
+          "alert": 2
+        },
+        "APPOUT": {
+          "no_alert": 816
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Nieznany szablon oznacza brak dokładnie tego tekstu adnotacji w okresie treningowym nowego modelu.",
+    "Adnotacje mogą zawierać błędy; szablony i komunikaty mogą być podobne mimo różnego tekstu.",
+    "Starszy model mógł być trenowany na testowanych liniach lub szablonach.",
+    "Test pochodzi z wcześniej badanego zbioru, nie z nowego systemu; etykieta nie potwierdza awarii."
+  ]
+}

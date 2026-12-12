@@ -71,6 +71,58 @@ def test_ssh_iso_timestamp_with_zone_is_supported():
     assert result.events[0].timezone_source == "log"
 
 
+def test_ssh_header_without_pid_preserves_login_fields():
+    raw = "2026-11-16T10:14:03Z server01 sshd: Failed password for admin from 192.0.2.10 port 5000 ssh2"
+    event = parse_logs([raw], "ssh", "test")[0]
+    assert event.host == "server01" and event.event_type == "login_failed"
+    assert event.source_ip == "192.0.2.10" and "pid" not in event.parameters
+
+
+def test_replication_template_groups_variable_target_counts_without_losing_addresses():
+    prefix = "BLOCK* ask 192.0.2.1:50010 to replicate blk_1 to datanode(s) "
+    lines = [line(prefix + "192.0.2.2:50010"),
+             line(prefix + "192.0.2.2:50010 192.0.2.3:50010")]
+    events = parse_logs(lines, "hdfs", "test")
+    assert events[0].template_id == events[1].template_id
+    assert events[1].raw == lines[1] and "192.0.2.3" in events[1].other_ips
+
+
+def test_hdfs_and_ssh_do_not_merge_different_message_types():
+    hdfs = parse_logs([line("Block blk_1 error at storage node failed"),
+                       line("Block blk_2 error in network module reset")], "hdfs", "test")
+    ssh = parse_logs(["Nov 4 10:14:03 host sshd[1]: Session closed during reboot",
+                      "Nov 4 10:14:04 host sshd[2]: Session opened during startup"], "ssh", "test")
+    assert hdfs[0].template_id != hdfs[1].template_id
+    assert ssh[0].template_id != ssh[1].template_id
+
+
+@pytest.mark.parametrize("message", [
+    "Unexpected error trying to delete block blk_1. BlockInfo not found in volumeMap.",
+    "Error transferring block blk_1",
+    "Connection refused while replicating block blk_1",
+])
+def test_hdfs_explicit_block_errors_are_reported(message):
+    result = run([line(message)])
+    assert result.events[0].event_type == "block_operation_failure"
+    assert ["HDFS-008"] in [finding.rule_ids for finding in result.findings]
+
+
+@pytest.mark.parametrize("message", [
+    "No corruption detected in block blk_1",
+    "checksum error resolved successfully for block blk_1",
+])
+def test_resolved_or_negated_integrity_message_is_not_an_active_failure(message):
+    result = run([line(message)])
+    assert result.events[0].event_type != "block_integrity_failure"
+    assert not result.findings
+
+
+def test_negated_integrity_does_not_hide_an_additional_failure():
+    result = run([line("No corruption detected in blk_1, but blk_2 is corrupted")])
+    assert result.events[0].event_type == "block_integrity_failure"
+    assert result.findings[0].rule_ids == ["HDFS-006"]
+
+
 def test_ssh_distinct_processes_in_one_second_are_not_deduplicated():
     lines = [
         f"2026-11-16T10:14:03Z server01 sshd[{1000 + i}]: Failed password for admin from 192.0.2.10 port {5000 + i} ssh2"

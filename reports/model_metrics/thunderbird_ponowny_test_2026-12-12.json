@@ -1,0 +1,148 @@
+{
+  "dataset": "Loghub 2.0 Thunderbird",
+  "source_prefix_sha256": "a276905e7517a7d2c1d658490a0f27919c666045c3454ba695a5e77f79e9cbfe",
+  "model_sha256": {
+    "existing_model": "7f15a2fcec954b3b8859ef6dd9545b34277af1c7c22e5216e51b5c81fcf744e4",
+    "recall_model": "0769bad569e4e3c5467dbc1ca1633589a31249a1979d1e54718002b07f007af7"
+  },
+  "lines_inclusive": [
+    12000001,
+    16601745
+  ],
+  "categories": {
+    "-": 4601487,
+    "EXT_FS": 199,
+    "SCSI": 47,
+    "MPT": 4,
+    "ECC": 2,
+    "CPU": 6
+  },
+  "invalid_or_unlabeled": 0,
+  "results": {
+    "existing_model": {
+      "confusion_normal_alert": [
+        [
+          4601483,
+          4
+        ],
+        [
+          258,
+          0
+        ]
+      ],
+      "scored": 4601745,
+      "unscored": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "fpr": 8.692842118210917e-07,
+      "f1": 0.0,
+      "by_category": {
+        "-": {
+          "no_alert": 4601483,
+          "alert": 4
+        },
+        "EXT_FS": {
+          "no_alert": 199
+        },
+        "SCSI": {
+          "no_alert": 47
+        },
+        "MPT": {
+          "no_alert": 4
+        },
+        "ECC": {
+          "no_alert": 2
+        },
+        "CPU": {
+          "no_alert": 6
+        }
+      }
+    },
+    "recall_model": {
+      "confusion_normal_alert": [
+        [
+          4601487,
+          0
+        ],
+        [
+          5,
+          253
+        ]
+      ],
+      "scored": 4601745,
+      "unscored": 0,
+      "precision": 1.0,
+      "recall": 0.9806201550387597,
+      "fpr": 0.0,
+      "f1": 0.9902152641878669,
+      "by_category": {
+        "-": {
+          "no_alert": 4601487
+        },
+        "EXT_FS": {
+          "alert": 198,
+          "no_alert": 1
+        },
+        "SCSI": {
+          "alert": 47
+        },
+        "MPT": {
+          "no_alert": 4
+        },
+        "ECC": {
+          "alert": 2
+        },
+        "CPU": {
+          "alert": 6
+        }
+      }
+    },
+    "rules": {
+      "confusion_normal_alert": [
+        [
+          3338249,
+          1263238
+        ],
+        [
+          57,
+          201
+        ]
+      ],
+      "scored": 4601745,
+      "unscored": 0,
+      "precision": 0.00015908959593617105,
+      "recall": 0.7790697674418605,
+      "fpr": 0.2745282122931131,
+      "f1": 0.00031811423149694904,
+      "by_category": {
+        "-": {
+          "no_alert": 3338249,
+          "alert": 1263238
+        },
+        "EXT_FS": {
+          "alert": 199
+        },
+        "SCSI": {
+          "no_alert": 47
+        },
+        "MPT": {
+          "no_alert": 4
+        },
+        "ECC": {
+          "alert": 2
+        },
+        "CPU": {
+          "no_alert": 6
+        }
+      }
+    }
+  },
+  "production_adapter_checks_per_model": 20,
+  "limitations": [
+    "Ta część jednego zbioru została już wcześniej oceniona; wynik nie jest nowym ślepym testem.",
+    "Nowy model był uczony na wcześniejszych liniach tego samego zbioru, a większość alertów testowych powtarza tekst treningowy.",
+    "Nakładanie się treningu starego modelu z tym zbiorem nie zostało wykluczone.",
+    "Regułę zastosowano do treści po usunięciu etykiety, czasu i węzła; etykieta nie mogła wpływać na wynik.",
+    "Etykiety alertów nie potwierdzają awarii ani ataku; małe kategorie nie wystarczają do oceny uniwersalności."
+  ]
+}

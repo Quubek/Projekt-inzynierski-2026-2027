@@ -21,7 +21,7 @@ from log_analyzer.contracts import (
     ModelPredictionResponse, RaportZdarzen, ReportHistory,
 )
 from log_analyzer.evaluation import load_evaluation_results
-from log_analyzer.detection.model_analysis import build_model_analysis
+from log_analyzer.detection.model_analysis import analyze_model_request
 from log_analyzer.detection.model_inference import catalog_response, predict_with_model
 from log_analyzer.detection.model_registry import list_models
 from log_analyzer.detection.model_selection import detect_model
@@ -103,15 +103,11 @@ def analyze_logs(request: AnalyzeRequest):
 
 @app.post("/api/v1/analyze/model", response_model=AnalysisResponse)
 def analyze_with_model_only(request: ModelPredictionRequest):
-    """Zapisuje analizę dla źródeł bez parsera, żeby miały ten sam widok wyniku co reguły + model."""
-    prediction = predict_model(request)
-    if request.logs is not None:
-        lines, item_ids = request.logs, None
-    else:
-        item_ids = request.item_ids or [f"trace {index}" for index in range(1, len(request.feature_rows) + 1)]
-        lines = [",".join([item_id, *map(str, row)]) for item_id, row in zip(item_ids, request.feature_rows)]
-    result = build_model_analysis(prediction.dataset, lines, prediction, item_ids, request.data_scope,
-                                  inspect_messages=request.logs is not None)
+    """Zapisuje analizę modelu w tym samym widoku wyników co reguły + model."""
+    try:
+        result = analyze_model_request(request, predict_model)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     try:
         sqlite_repo.zapisz_analize(result.model_dump_json())
     except sqlite3.Error as error:

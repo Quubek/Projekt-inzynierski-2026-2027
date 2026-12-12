@@ -1,0 +1,184 @@
+{
+  "dataset": "Loghub 2.0 Thunderbird",
+  "source_prefix_sha256": "a276905e7517a7d2c1d658490a0f27919c666045c3454ba695a5e77f79e9cbfe",
+  "software": {
+    "python": "3.13.18",
+    "scikit_learn": "1.6.1",
+    "scipy": "1.18.1",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0"
+  },
+  "seed": 20261212,
+  "split_lines_inclusive": {
+    "train": [
+      1,
+      10000000
+    ],
+    "validation": [
+      10000001,
+      12000000
+    ],
+    "test": [
+      12000001,
+      16601745
+    ]
+  },
+  "epoch_min_max": {
+    "train": [
+      1131523501,
+      1134074495
+    ],
+    "validation": [
+      1134074495,
+      1134594651
+    ],
+    "test": [
+      1134594651,
+      1135628543
+    ]
+  },
+  "train_categories": {
+    "-": 9999836,
+    "ECC": 17,
+    "CPU": 27,
+    "EXT_FS": 55,
+    "SCSI": 61,
+    "NMI": 2,
+    "CHK_DSK": 2
+  },
+  "train_sample_categories": {
+    "-": 50000,
+    "ECC": 17,
+    "CPU": 27,
+    "EXT_FS": 55,
+    "SCSI": 61,
+    "NMI": 2,
+    "CHK_DSK": 2
+  },
+  "train_unscored": 0,
+  "validation_categories": {
+    "-": 1999868,
+    "EXT_FS": 72,
+    "CPU": 2,
+    "SCSI": 44,
+    "ECC": 3,
+    "CHK_DSK": 11
+  },
+  "test_categories": {
+    "-": 4601487,
+    "EXT_FS": 199,
+    "SCSI": 47,
+    "MPT": 4,
+    "ECC": 2,
+    "CPU": 6
+  },
+  "skipped_invalid_or_unlabeled": {},
+  "validation_unscored": 0,
+  "validation_selection": {
+    "threshold": 0.905,
+    "normal_scored": 1999868,
+    "alerts_scored": 132,
+    "true_positives": 132,
+    "false_positives": 0,
+    "recall": 1.0,
+    "false_positive_rate": 0.0,
+    "max_false_positive_rate": 0.001
+  },
+  "test_candidate": {
+    "confusion_matrix_normal_alert": [
+      [
+        4601487,
+        0
+      ],
+      [
+        5,
+        253
+      ]
+    ],
+    "scored": 4601745,
+    "unscored": 0,
+    "precision": 1.0,
+    "recall": 0.9806201550387597,
+    "false_positive_rate": 0.0,
+    "f1": 0.9902152641878669,
+    "by_category": {
+      "-": {
+        "no_alert": 4601487
+      },
+      "CPU": {
+        "alert": 6
+      },
+      "ECC": {
+        "alert": 2
+      },
+      "EXT_FS": {
+        "alert": 198,
+        "no_alert": 1
+      },
+      "MPT": {
+        "no_alert": 4
+      },
+      "SCSI": {
+        "alert": 47
+      }
+    }
+  },
+  "test_baseline": {
+    "confusion_matrix_normal_alert": [
+      [
+        4601483,
+        4
+      ],
+      [
+        258,
+        0
+      ]
+    ],
+    "scored": 4601745,
+    "unscored": 0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "false_positive_rate": 8.692842118210917e-07,
+    "f1": 0.0,
+    "by_category": {
+      "-": {
+        "no_alert": 4601483,
+        "alert": 4
+      },
+      "CPU": {
+        "no_alert": 6
+      },
+      "ECC": {
+        "no_alert": 2
+      },
+      "EXT_FS": {
+        "no_alert": 199
+      },
+      "MPT": {
+        "no_alert": 4
+      },
+      "SCSI": {
+        "no_alert": 47
+      }
+    }
+  },
+  "test_exact_message_overlap_with_training_sample": 1883833,
+  "test_alerts_by_exact_training_sample_overlap": {
+    "seen": {
+      "alert": 252
+    },
+    "unseen": {
+      "alert": 1,
+      "no_alert": 5
+    }
+  },
+  "baseline_sha256": "7f15a2fcec954b3b8859ef6dd9545b34277af1c7c22e5216e51b5c81fcf744e4",
+  "limitations": [
+    "Podział po kolejnych wierszach jednego zbioru; nie jest to niezależny system.",
+    "Liczebności kategorii w segmentach obejmujących test sprawdzono przed wyborem granic; wyniki testu nie służyły do wyboru modelu ani progu.",
+    "Etykiety alertów Loghub nie potwierdzają awarii ani ataku. Rzadkie kategorie mają małe próby.",
+    "Powtórzenia komunikatów i zdarzeń między częściami mogą zawyżać wynik; liczony jest tylko dokładny tekst z próbki treningowej.",
+    "Nie można potwierdzić, czy stary model widział dane testowe. Porównanie jest orientacyjne.",
+    "Próg maksymalizuje recall przy FPR <= 0,1% na walidacji; nie gwarantuje tego limitu na innych danych. Score nie jest skalibrowany."
+  ]
+}

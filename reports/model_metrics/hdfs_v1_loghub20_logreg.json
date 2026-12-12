@@ -1,0 +1,200 @@
+{
+  "dataset": "Loghub 2.0 HDFS with Loglizer HDFS_v1 block labels",
+  "labels_sha256": "78de297d3862e37295951484028c1749bee4e3f06c2d563242c9d1999ff1abb0",
+  "seed": 20261213,
+  "split": {
+    "train": {
+      "normal": 2000,
+      "anomaly": 2000,
+      "block_id_sha256": "ea85e23afbfe5acc42025d48611a3684660c7f9645a34c5ebd2dd061f1f9e8e7"
+    },
+    "validation": {
+      "normal": 500,
+      "anomaly": 500,
+      "block_id_sha256": "018896b7ef80a770b8f0946c639f8f7ee54abfdf790cbfaf122967f83f653c81"
+    },
+    "test": {
+      "normal": 500,
+      "anomaly": 500,
+      "block_id_sha256": "5f9b0bfe31ba3e654f074865c311936c90124a7473777995cb3a80596e24199c"
+    }
+  },
+  "excluded_previously_inspected_blocks": 300,
+  "coverage": {
+    "selected_lines": 108314,
+    "mapped_lines": 108314
+  },
+  "validation_candidates": [
+    {
+      "model": "count_logreg",
+      "selected_threshold": {
+        "n": 1000,
+        "threshold": 0.47,
+        "accuracy": 0.968,
+        "precision": 0.9936708860759493,
+        "recall": 0.942,
+        "f1": 0.9671457905544147,
+        "confusion_matrix_normal_anomaly": [
+          [
+            497,
+            3
+          ],
+          [
+            29,
+            471
+          ]
+        ]
+      },
+      "default_threshold": {
+        "n": 1000,
+        "threshold": 0.5,
+        "accuracy": 0.966,
+        "precision": 0.9936440677966102,
+        "recall": 0.938,
+        "f1": 0.9650205761316872,
+        "confusion_matrix_normal_anomaly": [
+          [
+            497,
+            3
+          ],
+          [
+            31,
+            469
+          ]
+        ]
+      }
+    },
+    {
+      "model": "tfidf_logreg",
+      "selected_threshold": {
+        "n": 1000,
+        "threshold": 0.28,
+        "accuracy": 0.967,
+        "precision": 0.991578947368421,
+        "recall": 0.942,
+        "f1": 0.9661538461538461,
+        "confusion_matrix_normal_anomaly": [
+          [
+            496,
+            4
+          ],
+          [
+            29,
+            471
+          ]
+        ]
+      },
+      "default_threshold": {
+        "n": 1000,
+        "threshold": 0.5,
+        "accuracy": 0.966,
+        "precision": 0.9915611814345991,
+        "recall": 0.94,
+        "f1": 0.9650924024640657,
+        "confusion_matrix_normal_anomaly": [
+          [
+            496,
+            4
+          ],
+          [
+            30,
+            470
+          ]
+        ]
+      }
+    }
+  ],
+  "selected_model": "count_logreg",
+  "test": {
+    "n": 1000,
+    "threshold": 0.47,
+    "accuracy": 0.976,
+    "precision": 0.9958333333333333,
+    "recall": 0.956,
+    "f1": 0.9755102040816327,
+    "confusion_matrix_normal_anomaly": [
+      [
+        498,
+        2
+      ],
+      [
+        22,
+        478
+      ]
+    ]
+  },
+  "existing_models_same_blocks": {
+    "count_logreg": {
+      "status": "potential_training_overlap",
+      "unscored": 0,
+      "test": {
+        "n": 1000,
+        "threshold": 0.5,
+        "accuracy": 0.933,
+        "precision": 1.0,
+        "recall": 0.866,
+        "f1": 0.9281886387995713,
+        "confusion_matrix_normal_anomaly": [
+          [
+            500,
+            0
+          ],
+          [
+            67,
+            433
+          ]
+        ]
+      }
+    },
+    "tfidf_logreg": {
+      "status": "potential_training_overlap",
+      "unscored": 0,
+      "test": {
+        "n": 1000,
+        "threshold": 0.5,
+        "accuracy": 0.978,
+        "precision": 1.0,
+        "recall": 0.956,
+        "f1": 0.9775051124744376,
+        "confusion_matrix_normal_anomaly": [
+          [
+            500,
+            0
+          ],
+          [
+            22,
+            478
+          ]
+        ]
+      }
+    },
+    "tfidf_linearsvc": {
+      "status": "potential_training_overlap",
+      "unscored": 0,
+      "test": {
+        "n": 1000,
+        "threshold": 0.5,
+        "accuracy": 0.896,
+        "precision": 1.0,
+        "recall": 0.792,
+        "f1": 0.8839285714285714,
+        "confusion_matrix_normal_anomaly": [
+          [
+            500,
+            0
+          ],
+          [
+            104,
+            396
+          ]
+        ]
+      }
+    }
+  },
+  "limitations": [
+    "Losowy podział po bloku w tym samym zbiorze, nie test między systemami lub okresami.",
+    "Zbalansowane klasy: precision i accuracy nie odzwierciedlają częstości produkcyjnej.",
+    "Etykiety HDFS pochodzą z wcześniejszych reguł i nie potwierdzają incydentu.",
+    "Porównanie z dotychczasowymi artefaktami może obejmować ich dane treningowe."
+  ]
+}

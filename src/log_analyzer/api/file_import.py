@@ -14,7 +14,7 @@ from log_analyzer.contracts import (
     AnalysisImportResult, AnalysisSourceOptions, AnalyzeRequest, MAX_LOG_LINES,
     ModelPredictionRequest,
 )
-from log_analyzer.detection.model_analysis import build_model_analysis
+from log_analyzer.detection.model_analysis import analyze_model_request, build_model_analysis
 from log_analyzer.detection.model_inference import predict_with_model
 from log_analyzer.detection.model_registry import list_models
 from log_analyzer.detection.model_selection import detect_model
@@ -105,15 +105,21 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
                                             finding_count=len(result.findings))
             available_models = [item for item in list_models() if item["available"]]
             if source == "auto":
-                if lines[0].startswith("TaskID,") or lines[0] == "TaskID":
+                if model_id != "auto":
+                    selected = next((item for item in available_models if item["model_id"] == model_id), None)
+                elif lines[0].startswith("TaskID,") or lines[0] == "TaskID":
                     selected = _default_model("HDFS_v3 TraceBench", available_models)
                 else:
                     detected = detect_model(lines[:100], "raw")
                     selected = next((item for item in available_models
                                      if item["model_id"] == detected.get("model_id")), None)
+                    if not detected.get("model_id"):
+                        raise ValueError(f"{detected['reason']} Wybierz format ręcznie.")
                 if selected is None:
                     raise ValueError("Nie rozpoznano dostępnego modelu dla tego pliku. Wybierz format ręcznie.")
             elif model_id == "auto":
+                if source == "Thunderbird":
+                    raise ValueError("Dla Thunderbird wybierz konkretny model ręcznie; modele mają różne ograniczenia.")
                 selected = _default_model(source, available_models)
             else:
                 selected = next((item for item in available_models
@@ -136,15 +142,11 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
                 if selected["input_type"] == "trace_features":
                     prediction_request = _trace_request(lines, selected_id, reader.bytes_received)
                     prediction = await run_in_threadpool(predict_with_model, prediction_request)
-                    source_lines = lines[1:]
-                    item_ids = prediction_request.item_ids
+                    result = build_model_analysis(source, lines[1:], prediction, prediction_request.item_ids,
+                                                  data_scope, inspect_messages=False)
                 else:
-                    prediction_request = ModelPredictionRequest(model_id=selected_id, logs=lines)
-                    prediction = await run_in_threadpool(predict_with_model, prediction_request)
-                    source_lines = lines
-                    item_ids = None
-                result = build_model_analysis(source, source_lines, prediction, item_ids,
-                                              inspect_messages=prediction_request.logs is not None)
+                    prediction_request = ModelPredictionRequest(model_id=selected_id, logs=lines, data_scope=data_scope)
+                    result = await run_in_threadpool(analyze_model_request, prediction_request, predict_with_model)
                 await run_in_threadpool(sqlite_repo.zapisz_analize, result.model_dump_json())
         except LogImportError as error:
             raise HTTPException(error.status_code, str(error)) from error

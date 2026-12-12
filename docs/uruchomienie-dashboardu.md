@@ -87,6 +87,10 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   o potwierdzenie przed wysłaniem pliku. Po analizie wynik, wykrycia, grupy
   i podgląd wpisów pojawiają się pod formularzem na tej samej stronie.
   Postęp przesyłania jest pokazany osobno od późniejszego przetwarzania przez API.
+- Automatyczna sugestia korzysta tylko z pierwszych 100 wpisów. Dla surowych
+  danych dobór HDFS_v1 wymaga zgodności tej próbki z parserem HDFS; sam
+  identyfikator bloku nie wystarcza. Pozostałe wpisy mogą mieć inny format,
+  a sugestia nie gwarantuje zgodności modelu ani poprawności wykryć.
 - Limit pliku wynosi **2 GiB (2 147 483 648 bajtów, w UI: 2 GB / 2048 MiB)**.
   Jednocześnie obowiązuje **10 000 niepustych wpisów** i **10 000 znaków na wpis**.
   Duży plik może więc zostać odrzucony wcześniej ze względu na liczbę lub długość wpisów.
@@ -98,24 +102,58 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   dekoduje UTF-8 (również BOM, CRLF i CR) i przechowuje tylko ograniczoną listę wpisów.
   Cały zaakceptowany wynik jest nadal analizowany i przechowywany w pamięci przed zapisem.
   Nie jest to przetwarzanie nieograniczonego zbioru ani zadanie działające w tle.
-- Dla SSH i HDFS aktywne reguły sprawdzają zdarzenia jako pierwsze. Model dostaje
-  tylko wpisy, których nie objęła żadna reguła. Jeśli reguły objęły wszystkie
-  wpisy, model jest pomijany. Model HDFS działa na pozostałych zdarzeniach
-  pogrupowanych po BlockID; po odfiltrowaniu wpisów grupa może być niepełna.
-- Dla innych rozpoznanych źródeł, które nie mają reguł parsera, wszystkie
-  wpisy trafiają do wybranego lub automatycznie rozpoznanego modelu. Dostępne są
+- Reguły są sprawdzane jako pierwsze; model SSH otrzymuje niewskazane wpisy.
+  Model HDFS otrzymuje również wpisy wskazane przez reguły, by nie usuwać
+  kontekstu bloku. Model HDFS działa na zdarzeniach pogrupowanych po BlockID,
+  ale nieznane szablony mogą sprawić, że sekwencja modelu będzie niepełna.
+- BGL ma parser nagłówków i szablonów komunikatów. Nieznany nagłówek zostaje
+  zachowany w oryginale i oznaczony ostrzeżeniem; identyfikatory szablonów
+  Drain3 są lokalne dla paczki. Parser OpenSSH obsługuje nagłówek sshd z PID i bez PID.
+- W szablonach BGL rozpoznane adresy szesnastkowe po `iar`, `dear` i
+  `address:` są maskowane jako `<ADDR>`, aby różne wartości nie rozdzielały
+  tego samego wzorca. Oryginalny wpis i komunikat nie są zmieniane.
+- Reguły tekstowe dla rozpoznanych wpisów BGL i Thunderbird nie analizują
+  kolumny etykiety zbioru. Oryginał pozostaje w wynikach. Dla nierozpoznanego
+  nagłówka reguły sprawdzają pełny tekst i ostrzegają o możliwej etykiecie.
+- Dla innych źródeł model pojedynczych linii otrzymuje tylko wpisy bez
+  wskazania reguły; Hadoop nadal ocenia całą aplikację. Dostępne są
   BGL, TraceBench, Hadoop, OpenStack oraz detektory Isolation Forest dla
   pozostałych zbiorów. TraceBench przyjmuje CSV z nagłówkiem i maksymalnie
   100 wierszy w kolejności kolumn treningowych; identyfikatory TaskID muszą być
   niepuste i unikalne. Analiza i jej wykrycia są zapisywane.
 - Wynik pokazuje wybrany model oraz ostrzega, gdy nie wszystkie dane zostały
-  ocenione. Brak wskazania modelu nie dowodzi, że log jest prawidłowy.
+  ocenione. Kolumna **Źródło oceny** wskazuje reguły, model albo brak oceny;
+  przy modelu grupowym reguła ma pierwszeństwo mimo zachowania pełnego wejścia.
+  Sekcja **Elementy nieocenione przez model** pokazuje ich identyfikatory,
+  numery wpisów i powody, np. brak wymaganych cech lub szablonu HDFS. Dla HDFS
+  osobno pokazuje pominięte linie oraz bloki bez predykcji; ocena bloku może
+  dotyczyć jedynie pozostałych linii. Liczba elementów nie zawsze jest liczbą
+  unikalnych logów: jeden wpis może być pokazany także jako część grupy.
+  Pełne listy numerów znajdują się w odpowiedzi JSON. Reguły są oceniane osobno.
+  Brak takiego ostrzeżenia nie oznacza, że model
+  rozpoznaje wszystkie nowe formaty ani że predykcja jest pewna. Brak wskazania
+  modelu nie dowodzi, że log jest prawidłowy.
 - Model zwraca score i wstępny priorytet. Progi dotyczą surowego wyniku
   klasyfikatora, którego kalibracji nie potwierdzono; LinearSVC i Isolation
   Forest nie są interpretowane jak prawdopodobieństwa. Priorytet nie zastępuje
   oceny wpływu na usługę.
 - **Ocena modeli** zawiera metryki eksperymentów oraz katalog modeli, ich wejść,
   dostępności i zapisanych metryk.
+- Eksperymentalny `bgl_alert_loghub20_train_only` można wybrać ręcznie.
+  Wagi klas wyliczono wyłącznie z treningu; test to późniejsze linie tego
+  samego zbioru, a nie niezależny system. Model nie zastępuje automatycznego
+  BGL. Starszy artefakt wykorzystywał proporcje klas całego zbioru, w tym testu.
+- Eksperymentalny model `thunderbird_alert_loghub20_recall` jest dostępny do
+  ręcznego wyboru. Dla Thunderbird automatyczny dobór nie uruchamia żadnego
+  modelu: wybierz go samodzielnie po przeczytaniu ostrzeżeń. Wynik oparto na walidacji
+  i teście z jednego zbioru; większość alertów testowych powtarzała tekst treningowy,
+  a z sześciu pozostałych wykryto tylko jeden. Nieznane kategorie mogą być pomijane. Szczegóły:
+  [trening i ograniczenia](../trening-modelu/README.md#loghub-20-model-nastawiony-na-recall).
+- `thunderbird_clean_outlier` można wybrać ręcznie do badań. Usuwa etykietę
+  zarówno podczas treningu, jak i predykcji, ale w wykonanym teście nie wskazał
+  żadnego z 258 alertów, więc nie należy używać go jako detektora tych alertów.
+  Stary, również wybierany ręcznie `thunderbird_outlier` może zależeć
+  od etykiety obecnej w treningu i wejściu.
 - Modele Isolation Forest są nienadzorowane. Ich score nie jest prawdopodobieństwem
   i nie stanowi potwierdzenia awarii. Model LinearSVC zwraca orientacyjny score,
   a nie kalibrowane prawdopodobieństwo.

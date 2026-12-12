@@ -1,0 +1,96 @@
+{
+  "labels_sha256": "78de297d3862e37295951484028c1749bee4e3f06c2d563242c9d1999ff1abb0",
+  "source_sha256": "e8987f909b97ce975d65f773a4e1eae7aadab455a38db2aa29ed30ae8b96f166",
+  "selected_block_ids_sha256": "f896b25f3534f6efb4e436b351e763b8ca8168954339713c051390349e591f66",
+  "seed": 20261216,
+  "blocks_per_class": 2000,
+  "excluded_prior_early_blocks": 300,
+  "excluded_model_split_blocks": 6000,
+  "excluded_previous_test_blocks": 2000,
+  "selected_lines": 73197,
+  "mapped_lines": 73197,
+  "results": {
+    "hdfs_v1_tfidf_logreg": {
+      "model_sha256": "619c96432b0e1d13de6c134f63b80fe85d60aaa5b18f767d1ed34fa9cccc498d",
+      "confusion_normal_alert": [
+        [
+          1999,
+          1
+        ],
+        [
+          109,
+          1891
+        ]
+      ],
+      "scored": 4000,
+      "unscored": 0,
+      "recall": 0.9455,
+      "precision": 0.9994714587737844,
+      "fpr": 0.0005,
+      "adapter_checked_blocks": 20
+    },
+    "hdfs_v1_count_logreg": {
+      "model_sha256": "21b906d9339ff749d0f2a20841d41783c9f7d6a0e61eca90bd582d7efb014389",
+      "confusion_normal_alert": [
+        [
+          2000,
+          0
+        ],
+        [
+          265,
+          1735
+        ]
+      ],
+      "scored": 4000,
+      "unscored": 0,
+      "recall": 0.8675,
+      "precision": 1.0,
+      "fpr": 0.0,
+      "adapter_checked_blocks": 20
+    },
+    "hdfs_v1_tfidf_linearsvc": {
+      "model_sha256": "26c967afdce54401c50721757794add564640797a6b6a64f596325b15a6c3599",
+      "confusion_normal_alert": [
+        [
+          1999,
+          1
+        ],
+        [
+          373,
+          1627
+        ]
+      ],
+      "scored": 4000,
+      "unscored": 0,
+      "recall": 0.8135,
+      "precision": 0.9993857493857494,
+      "fpr": 0.0005,
+      "adapter_checked_blocks": 20
+    },
+    "hdfs_v1_loghub20_logreg": {
+      "model_sha256": "e185803451a8355e0128d24dd618d64ec555c66d4d47c92119af5e724d57492e",
+      "confusion_normal_alert": [
+        [
+          1996,
+          4
+        ],
+        [
+          107,
+          1893
+        ]
+      ],
+      "scored": 4000,
+      "unscored": 0,
+      "recall": 0.9465,
+      "precision": 0.9978914074855034,
+      "fpr": 0.002,
+      "adapter_checked_blocks": 20
+    }
+  },
+  "limitations": [
+    "Zbalansowana próba nie odzwierciedla częstości anomalii w całej populacji.",
+    "Bloki są różne od poprzednich prób i podziału nowego modelu, ale pochodzą z tego samego zbioru.",
+    "Nakładanie z treningiem starszych modeli nie jest znane.",
+    "Mapowanie zdarzeń i deklaracja kompletności wymagają weryfikacji; etykieta nie potwierdza incydentu."
+  ]
+}

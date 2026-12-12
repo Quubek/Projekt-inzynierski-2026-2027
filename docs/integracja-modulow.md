@@ -27,9 +27,10 @@ a parser HDFS nie wyznacza hosta. Wspólny raport może zawierać kilka hostów:
 zachowuje ich nazwy w `hosts`, liczbę wpisów bez hosta w `liczba_zdarzen_bez_hosta`,
 a pojedyncze `host` jest ustawiane wyłącznie, gdy wszystkie wpisy dotyczą tej samej wartości.
 
-W analizie HDFS i SSH reguły są sprawdzane przed modelem. Model dostaje
-wszystkie dostępne wpisy, również objęte regułami, aby zachować kontekst i
-nie usuwać elementów sekwencji bloku.
+Reguły są sprawdzane przed modelem. Modele pojedynczych linii, w tym SSH,
+otrzymują wyłącznie wpisy niewskazane przez reguły. Model HDFS nadal dostaje
+pełne sekwencje bloków, a model Hadoop wszystkie linie aplikacji: usuwanie
+pojedynczych wpisów zmieniałoby ich kontekst.
 Automatyczny dobór wskazuje HDFS_v1 Count + Logistic Regression albo SSH
 Isolation Forest. Można ręcznie wybrać inny dostępny model HDFS_v1.
 Wskazanie reguły i modelu może dotyczyć tych samych wpisów.
@@ -47,24 +48,37 @@ w analizie odpowiada mu `ml_evaluation_mode` grupy i `evaluation_mode` w szczeg�
 Pozostałe artefakty są dostępne przez katalog `GET /api/v1/models` i endpoint
 `POST /api/v1/model-predictions`, wywoływany z tego samego formularza analizy.
 `POST /api/v1/models/detect` sugeruje model na podstawie próbki; dashboard
-informuje o wyborze i wymaga potwierdzenia przed analizą. Dla źródeł bez aktywnego parsera reguł wszystkie wpisy trafiają do wybranego modelu.
+informuje o wyborze i wymaga potwierdzenia przed analizą.
 Analiza surowych linii sprawdza niezależne od ML reguły `APACHE-001/002`
 (poziomy emerg/alert/crit i określony błąd klucza TLS), `WIN-001/002`
 (wybrane problemy z dyskiem i uruchomieniem usługi), `ANDROID-001`
 (wyjątek AndroidRuntime) oraz `LOG-002` (komunikat o braku miejsca).
 Zakresy i dokładne warunki znajdują się w katalogu reguł aplikacji.
+Wersja `log-rules-v7` zawiera dodatkowe sygnatury tekstowe dla wielu źródeł;
+są to heurystyczne wskazania do sprawdzenia, nie potwierdzone incydenty.
+Bezpośrednie zaprzeczenie `no`/`without` i przyrostek `-free` są pomijane
+przy dopasowaniu tych sygnatur; nie stanowi to pełnej analizy znaczenia zdania.
 W pozostałych liniach tworzy sygnał `LOG-001` dla
 słów `error`, `fatal`, `exception`, `fail`, `failed`, `failure`, `critical` i `denied`
 (całe słowa, bez rozróżniania wielkości liter), z wyjątkiem samych fraz
 `no error/errors/failure/failures detected/found`. Inne słowa w tej samej
-linii nadal mogą dać wskazanie. Wpisy dopasowane do bardziej szczegółowych
+linii nadal mogą dać wskazanie. Od wersji `log-rules-v6` dla BGL wykluczane
+są również pełne statystyki przerwań o zerowej liczbie i zerowym czasie
+`critical input interrupts`; niezerowe lub niepełne statystyki nadal mogą
+wywołać wskazanie, podobnie jak inne słowa błędu w tym samym wpisie.
+Surowy wpis pozostaje niezmieniony. Wpisy dopasowane do bardziej szczegółowych
 reguł nie są powtarzane w `LOG-001`; gdy pasuje kilka szczegółowych reguł,
 jedno wskazanie wymienia je wszystkie. Wskazania o takim samym zestawie reguł
 są zbiorcze i zachowują wszystkie numery i identyfikatory linii; nie oznaczają,
-że tworzą jeden incydent. Wskazania ML pozostają osobne: mogą odnosić się do
-tych samych linii, ale do innych jednostek analizy. Reguły są wstępne, mogą
+że tworzą jeden incydent. Wskazania ML pozostają osobne: dla modeli grupowych
+mogą odnosić się do tych samych linii, ale do innych jednostek analizy.
+Pole `decision_source` każdego wpisu pokazuje `rules`, `model` lub `unscored`;
+przy pełnym kontekście grupy reguła ma pierwszeństwo, nawet jeśli model także
+wykorzystał tę linię jako część grupy. Stare analizy mogą nie zawierać tej
+informacji. Reguły są wstępne, mogą
 obejmować poprawne wpisy, także historyczne lub rozwiązane błędy, oraz pomijać
-problemy; nie zmieniają predykcji ani progów ML. Są dostępne w analizie
+problemy; zmieniają wybór linii przekazywanych modelom pojedynczych wpisów,
+ale nie zmieniają artefaktów ani progów ML. Są dostępne w analizie
 model-only i imporcie, nie w samym `POST /api/v1/model-predictions` ani dla
 liczników TraceBench. Wejścia
 zależą od modelu: pojedyncze linie, logi jednej aplikacji Hadoop, grupy BlockID
@@ -225,9 +239,10 @@ logu dostępu.
 Starsze analizy Isolation Forest mogły mieć odwrócone etykiety i błędny typ
 score. Nie są automatycznie przepisywane: należy ponowić analizę źródeł.
 
-W analizie HDFS i SSH reguły są uruchamiane przed modelem, który otrzymuje
-pełną paczkę. Dla pozostałych źródeł surowych logów analiza korzysta z
-wybranego modelu i niezależnych reguł tekstowych. Artefakty i ograniczenia opisano w
+W analizie HDFS model otrzymuje pełną paczkę, w SSH tylko wpisy niewskazane
+przez reguły. Dla pozostałych źródeł surowych logów modele pojedynczych linii
+otrzymują wyłącznie wpisy niewskazane przez reguły; Hadoop zachowuje całą
+aplikację. Artefakty i ograniczenia opisano w
 [models/README.md](../models/README.md).
 
 ## Weryfikacja

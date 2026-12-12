@@ -116,6 +116,7 @@ byId('upload').onsubmit = async event => {
   } else {
     if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
     source = selectedModel.dataset;
+    reason += ` ${selectedModel.note}`;
   }
   if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
   if (selectedModel.input_type === 'trace_features' && !file.name.toLowerCase().endsWith('.csv')) {

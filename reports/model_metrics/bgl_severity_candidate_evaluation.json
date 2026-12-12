@@ -1,0 +1,652 @@
+{
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "model_sha256": "d50bd84b255ec5c59ae35aafa5653c32fd016922596141373ba27a489485e151",
+  "train_lines": 3705008,
+  "total_lines": 4631261,
+  "development_windows_inclusive": [
+    [
+      3958000,
+      3960000
+    ],
+    [
+      4558000,
+      4558500
+    ]
+  ],
+  "holdout": "All lines after training outside the development windows; not necessarily later than development.",
+  "training_category_counts": {
+    "APPOUT": 0,
+    "MONPOW": 1
+  },
+  "target_text_overlap": {
+    "APPOUT": {
+      "development_distinct_texts": 1,
+      "holdout_distinct_texts": 1,
+      "holdout_lines_with_development_text": 598
+    },
+    "MONPOW": {
+      "development_distinct_texts": 1,
+      "holdout_distinct_texts": 3,
+      "holdout_lines_with_development_text": 1
+    }
+  },
+  "adapter_checked_lines": 20,
+  "splits": {
+    "development": {
+      "invalid_lines": 0,
+      "methods": {
+        "model": {
+          "confusion_normal_alert": [
+            [
+              2279,
+              0
+            ],
+            [
+              223,
+              0
+            ]
+          ],
+          "scored": 2502,
+          "unscored": 0,
+          "precision": null,
+          "recall": 0.0,
+          "fpr": 0.0,
+          "f1": 0.0,
+          "by_category": {
+            "-": {
+              "no_alert": 2279
+            },
+            "MONPOW": {
+              "no_alert": 5
+            },
+            "APPOUT": {
+              "no_alert": 218
+            }
+          }
+        },
+        "severity_only": {
+          "confusion_normal_alert": [
+            [
+              1858,
+              421
+            ],
+            [
+              0,
+              223
+            ]
+          ],
+          "scored": 2502,
+          "unscored": 0,
+          "precision": 0.34627329192546585,
+          "recall": 1.0,
+          "fpr": 0.18473014480035102,
+          "f1": 0.5144175317185697,
+          "by_category": {
+            "-": {
+              "no_alert": 1858,
+              "alert": 421
+            },
+            "MONPOW": {
+              "alert": 5
+            },
+            "APPOUT": {
+              "alert": 218
+            }
+          }
+        },
+        "model_or_severity": {
+          "confusion_normal_alert": [
+            [
+              1858,
+              421
+            ],
+            [
+              0,
+              223
+            ]
+          ],
+          "scored": 2502,
+          "unscored": 0,
+          "precision": 0.34627329192546585,
+          "recall": 1.0,
+          "fpr": 0.18473014480035102,
+          "f1": 0.5144175317185697,
+          "by_category": {
+            "-": {
+              "no_alert": 1858,
+              "alert": 421
+            },
+            "MONPOW": {
+              "alert": 5
+            },
+            "APPOUT": {
+              "alert": 218
+            }
+          }
+        },
+        "existing_rules": {
+          "confusion_normal_alert": [
+            [
+              1443,
+              836
+            ],
+            [
+              0,
+              223
+            ]
+          ],
+          "scored": 2502,
+          "unscored": 0,
+          "precision": 0.210576015108593,
+          "recall": 1.0,
+          "fpr": 0.3668275559455902,
+          "f1": 0.34789391575663026,
+          "by_category": {
+            "-": {
+              "alert": 836,
+              "no_alert": 1443
+            },
+            "MONPOW": {
+              "alert": 5
+            },
+            "APPOUT": {
+              "alert": 218
+            }
+          }
+        },
+        "model_or_existing_rules": {
+          "confusion_normal_alert": [
+            [
+              1443,
+              836
+            ],
+            [
+              0,
+              223
+            ]
+          ],
+          "scored": 2502,
+          "unscored": 0,
+          "precision": 0.210576015108593,
+          "recall": 1.0,
+          "fpr": 0.3668275559455902,
+          "f1": 0.34789391575663026,
+          "by_category": {
+            "-": {
+              "alert": 836,
+              "no_alert": 1443
+            },
+            "MONPOW": {
+              "alert": 5
+            },
+            "APPOUT": {
+              "alert": 218
+            }
+          }
+        }
+      }
+    },
+    "holdout": {
+      "invalid_lines": 0,
+      "methods": {
+        "model": {
+          "confusion_normal_alert": [
+            [
+              877811,
+              115
+            ],
+            [
+              663,
+              45162
+            ]
+          ],
+          "scored": 923751,
+          "unscored": 0,
+          "precision": 0.9974600790688429,
+          "recall": 0.985531914893617,
+          "fpr": 0.00013099053906593495,
+          "f1": 0.9914601216219183,
+          "by_category": {
+            "-": {
+              "no_alert": 877811,
+              "alert": 115
+            },
+            "KERNNOETH": {
+              "alert": 2
+            },
+            "KERNMC": {
+              "alert": 66
+            },
+            "KERNRTSP": {
+              "alert": 90
+            },
+            "KERNPAN": {
+              "alert": 2
+            },
+            "KERNTERM": {
+              "alert": 5120
+            },
+            "KERNREC": {
+              "alert": 5120
+            },
+            "KERNSTOR": {
+              "alert": 3
+            },
+            "MONPOW": {
+              "no_alert": 4
+            },
+            "APPTORUS": {
+              "no_alert": 8
+            },
+            "KERNSOCK": {
+              "alert": 87
+            },
+            "APPCHILD": {
+              "no_alert": 32
+            },
+            "KERNSERV": {
+              "alert": 94
+            },
+            "APPSEV": {
+              "alert": 27870
+            },
+            "KERNMNTF": {
+              "alert": 2440
+            },
+            "APPRES": {
+              "alert": 2256
+            },
+            "APPTO": {
+              "alert": 1991
+            },
+            "MASABNORM": {
+              "no_alert": 19
+            },
+            "KERNDTLB": {
+              "alert": 11
+            },
+            "LINKBLL": {
+              "alert": 2
+            },
+            "MMCS": {
+              "no_alert": 2
+            },
+            "LINKIAP": {
+              "alert": 8
+            },
+            "APPOUT": {
+              "no_alert": 598
+            }
+          }
+        },
+        "severity_only": {
+          "confusion_normal_alert": [
+            [
+              840844,
+              37082
+            ],
+            [
+              0,
+              45825
+            ]
+          ],
+          "scored": 923751,
+          "unscored": 0,
+          "precision": 0.5527277551955806,
+          "recall": 1.0,
+          "fpr": 0.042238184083852166,
+          "f1": 0.7119441941397632,
+          "by_category": {
+            "-": {
+              "no_alert": 840844,
+              "alert": 37082
+            },
+            "KERNNOETH": {
+              "alert": 2
+            },
+            "KERNMC": {
+              "alert": 66
+            },
+            "KERNRTSP": {
+              "alert": 90
+            },
+            "KERNPAN": {
+              "alert": 2
+            },
+            "KERNTERM": {
+              "alert": 5120
+            },
+            "KERNREC": {
+              "alert": 5120
+            },
+            "KERNSTOR": {
+              "alert": 3
+            },
+            "MONPOW": {
+              "alert": 4
+            },
+            "APPTORUS": {
+              "alert": 8
+            },
+            "KERNSOCK": {
+              "alert": 87
+            },
+            "APPCHILD": {
+              "alert": 32
+            },
+            "KERNSERV": {
+              "alert": 94
+            },
+            "APPSEV": {
+              "alert": 27870
+            },
+            "KERNMNTF": {
+              "alert": 2440
+            },
+            "APPRES": {
+              "alert": 2256
+            },
+            "APPTO": {
+              "alert": 1991
+            },
+            "MASABNORM": {
+              "alert": 19
+            },
+            "KERNDTLB": {
+              "alert": 11
+            },
+            "LINKBLL": {
+              "alert": 2
+            },
+            "MMCS": {
+              "alert": 2
+            },
+            "LINKIAP": {
+              "alert": 8
+            },
+            "APPOUT": {
+              "alert": 598
+            }
+          }
+        },
+        "model_or_severity": {
+          "confusion_normal_alert": [
+            [
+              840844,
+              37082
+            ],
+            [
+              0,
+              45825
+            ]
+          ],
+          "scored": 923751,
+          "unscored": 0,
+          "precision": 0.5527277551955806,
+          "recall": 1.0,
+          "fpr": 0.042238184083852166,
+          "f1": 0.7119441941397632,
+          "by_category": {
+            "-": {
+              "no_alert": 840844,
+              "alert": 37082
+            },
+            "KERNNOETH": {
+              "alert": 2
+            },
+            "KERNMC": {
+              "alert": 66
+            },
+            "KERNRTSP": {
+              "alert": 90
+            },
+            "KERNPAN": {
+              "alert": 2
+            },
+            "KERNTERM": {
+              "alert": 5120
+            },
+            "KERNREC": {
+              "alert": 5120
+            },
+            "KERNSTOR": {
+              "alert": 3
+            },
+            "MONPOW": {
+              "alert": 4
+            },
+            "APPTORUS": {
+              "alert": 8
+            },
+            "KERNSOCK": {
+              "alert": 87
+            },
+            "APPCHILD": {
+              "alert": 32
+            },
+            "KERNSERV": {
+              "alert": 94
+            },
+            "APPSEV": {
+              "alert": 27870
+            },
+            "KERNMNTF": {
+              "alert": 2440
+            },
+            "APPRES": {
+              "alert": 2256
+            },
+            "APPTO": {
+              "alert": 1991
+            },
+            "MASABNORM": {
+              "alert": 19
+            },
+            "KERNDTLB": {
+              "alert": 11
+            },
+            "LINKBLL": {
+              "alert": 2
+            },
+            "MMCS": {
+              "alert": 2
+            },
+            "LINKIAP": {
+              "alert": 8
+            },
+            "APPOUT": {
+              "alert": 598
+            }
+          }
+        },
+        "existing_rules": {
+          "confusion_normal_alert": [
+            [
+              635522,
+              242404
+            ],
+            [
+              0,
+              45825
+            ]
+          ],
+          "scored": 923751,
+          "unscored": 0,
+          "precision": 0.158988165659944,
+          "recall": 1.0,
+          "fpr": 0.2761098315803382,
+          "f1": 0.2743568405108156,
+          "by_category": {
+            "-": {
+              "no_alert": 635522,
+              "alert": 242404
+            },
+            "KERNNOETH": {
+              "alert": 2
+            },
+            "KERNMC": {
+              "alert": 66
+            },
+            "KERNRTSP": {
+              "alert": 90
+            },
+            "KERNPAN": {
+              "alert": 2
+            },
+            "KERNTERM": {
+              "alert": 5120
+            },
+            "KERNREC": {
+              "alert": 5120
+            },
+            "KERNSTOR": {
+              "alert": 3
+            },
+            "MONPOW": {
+              "alert": 4
+            },
+            "APPTORUS": {
+              "alert": 8
+            },
+            "KERNSOCK": {
+              "alert": 87
+            },
+            "APPCHILD": {
+              "alert": 32
+            },
+            "KERNSERV": {
+              "alert": 94
+            },
+            "APPSEV": {
+              "alert": 27870
+            },
+            "KERNMNTF": {
+              "alert": 2440
+            },
+            "APPRES": {
+              "alert": 2256
+            },
+            "APPTO": {
+              "alert": 1991
+            },
+            "MASABNORM": {
+              "alert": 19
+            },
+            "KERNDTLB": {
+              "alert": 11
+            },
+            "LINKBLL": {
+              "alert": 2
+            },
+            "MMCS": {
+              "alert": 2
+            },
+            "LINKIAP": {
+              "alert": 8
+            },
+            "APPOUT": {
+              "alert": 598
+            }
+          }
+        },
+        "model_or_existing_rules": {
+          "confusion_normal_alert": [
+            [
+              635522,
+              242404
+            ],
+            [
+              0,
+              45825
+            ]
+          ],
+          "scored": 923751,
+          "unscored": 0,
+          "precision": 0.158988165659944,
+          "recall": 1.0,
+          "fpr": 0.2761098315803382,
+          "f1": 0.2743568405108156,
+          "by_category": {
+            "-": {
+              "no_alert": 635522,
+              "alert": 242404
+            },
+            "KERNNOETH": {
+              "alert": 2
+            },
+            "KERNMC": {
+              "alert": 66
+            },
+            "KERNRTSP": {
+              "alert": 90
+            },
+            "KERNPAN": {
+              "alert": 2
+            },
+            "KERNTERM": {
+              "alert": 5120
+            },
+            "KERNREC": {
+              "alert": 5120
+            },
+            "KERNSTOR": {
+              "alert": 3
+            },
+            "MONPOW": {
+              "alert": 4
+            },
+            "APPTORUS": {
+              "alert": 8
+            },
+            "KERNSOCK": {
+              "alert": 87
+            },
+            "APPCHILD": {
+              "alert": 32
+            },
+            "KERNSERV": {
+              "alert": 94
+            },
+            "APPSEV": {
+              "alert": 27870
+            },
+            "KERNMNTF": {
+              "alert": 2440
+            },
+            "APPRES": {
+              "alert": 2256
+            },
+            "APPTO": {
+              "alert": 1991
+            },
+            "MASABNORM": {
+              "alert": 19
+            },
+            "KERNDTLB": {
+              "alert": 11
+            },
+            "LINKBLL": {
+              "alert": 2
+            },
+            "MMCS": {
+              "alert": 2
+            },
+            "LINKIAP": {
+              "alert": 8
+            },
+            "APPOUT": {
+              "alert": 598
+            }
+          }
+        }
+      }
+    }
+  },
+  "limitations": [
+    "Wszystkie dane były wcześniej badane; ten test nie jest ślepy ani z niezależnego systemu.",
+    "Okna rozwojowe wybrano po sprawdzeniu pozycji kategorii; próbka nie jest losowa.",
+    "Powtórzenia i wspólne incydenty między rozwojem a testem mogą zawyżać wynik.",
+    "Kandydat to wyłącznie badany sygnał poziomu FATAL/FAILURE, nie zmiana działania aplikacji.",
+    "Połączenie oznacza sumę wskazań modelu i reguły, a nie predykcję wytrenowanego modelu."
+  ]
+}

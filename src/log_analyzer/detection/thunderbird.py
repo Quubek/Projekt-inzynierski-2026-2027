@@ -15,3 +15,11 @@ def parse_thunderbird_line(line: str) -> tuple[str | None, int, str] | None:
     if not match:
         return None
     return match.group("label"), int(match.group("epoch")), match.group("message")
+
+
+def unlabeled_thunderbird_line(line: str) -> str | None:
+    stripped = line.strip()
+    parsed = parse_thunderbird_line(stripped)
+    if parsed is None:
+        return None
+    return stripped.split(maxsplit=1)[1] if parsed[0] is not None else stripped

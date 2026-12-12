@@ -1,0 +1,299 @@
+{
+  "dataset": "Loghub 2.0 BGL",
+  "grouped_training_algorithm": "logreg",
+  "grouped_model_parameters": "LogisticRegression(class_weight='balanced', max_iter=500, random_state=20261215,\n                   solver='liblinear')",
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "structured_sha256": "a6e612b8e858af6153d1b83221137561097cfddae5b305dbf1fc4e72745ec344",
+  "baseline_sha256": "cc11ca1641b9c2b126a752f1a696454298104f3c70b7ba516c708ebe4278714f",
+  "split": "sha256(seed + EventTemplate) mod 5: 0 test, 1 walidacja, pozostałe trening",
+  "seed": 20261215,
+  "validation_threshold": {
+    "max_fpr": 0.05,
+    "threshold": 0.3532004863788622,
+    "scored": 324342,
+    "confusion_normal_alert": [
+      [
+        270624,
+        5252
+      ],
+      [
+        4,
+        48462
+      ]
+    ],
+    "unscored": 0,
+    "precision": 0.9022228841642774,
+    "recall": 0.9999174679156522,
+    "fpr": 0.019037538604300484,
+    "f1": 0.9485613623018203
+  },
+  "group_counts": {
+    "train": 202,
+    "validation": 61,
+    "test": 56
+  },
+  "overlapping_templates": 0,
+  "categories": {
+    "train": {
+      "-": 3340936,
+      "KERNDTLB": 152734,
+      "KERNMC": 218,
+      "KERNSTOR": 63491,
+      "KERNSOCK": 209,
+      "KERNNOETH": 14,
+      "KERNTERM": 23338,
+      "LINKPAP": 14,
+      "APPBUSY": 512,
+      "APPTORUS": 10,
+      "MASNORM": 1,
+      "KERNMNT": 720,
+      "KERNMNTF": 31531,
+      "KERNMICRO": 1503,
+      "KERNEXT": 1,
+      "KERNREC": 6144,
+      "MONPOW": 6,
+      "APPTO": 1991,
+      "LINKBLL": 2,
+      "APPOUT": 816
+    },
+    "validation": {
+      "-": 275876,
+      "KERNRTSP": 3983,
+      "KERNMC": 55,
+      "APPCHILD": 320,
+      "LINKDISC": 24,
+      "KERNPROG": 5,
+      "APPSEV": 41819,
+      "MONPOW": 4,
+      "APPRES": 2256
+    },
+    "test": {
+      "-": 682223,
+      "KERNMC": 5,
+      "KERNPOW": 192,
+      "LINKIAP": 166,
+      "MASABNORM": 23,
+      "KERNPAN": 18,
+      "MMCS": 3,
+      "KERNSERV": 94
+    }
+  },
+  "train_sample_categories": {
+    "-": 50000,
+    "KERNDTLB": 5000,
+    "KERNMC": 218,
+    "KERNSTOR": 5000,
+    "KERNSOCK": 209,
+    "KERNNOETH": 14,
+    "KERNTERM": 5000,
+    "LINKPAP": 14,
+    "APPBUSY": 512,
+    "APPTORUS": 10,
+    "MASNORM": 1,
+    "KERNMNT": 720,
+    "KERNMNTF": 5000,
+    "KERNMICRO": 1503,
+    "KERNEXT": 1,
+    "KERNREC": 5000,
+    "MONPOW": 6,
+    "APPTO": 1991,
+    "LINKBLL": 2,
+    "APPOUT": 816
+  },
+  "train_unscored": 0,
+  "excluded": {
+    "content_mismatch": 4
+  },
+  "results": {
+    "grouped_model": {
+      "confusion_normal_alert": [
+        [
+          676501,
+          5722
+        ],
+        [
+          123,
+          378
+        ]
+      ],
+      "scored": 682724,
+      "unscored": 0,
+      "precision": 0.061967213114754095,
+      "recall": 0.7544910179640718,
+      "fpr": 0.008387286854884693,
+      "f1": 0.11452810180275716,
+      "by_category": {
+        "-": {
+          "alert": 5722,
+          "no_alert": 676501
+        },
+        "KERNMC": {
+          "alert": 5
+        },
+        "KERNPOW": {
+          "alert": 192
+        },
+        "LINKIAP": {
+          "no_alert": 6,
+          "alert": 160
+        },
+        "MASABNORM": {
+          "no_alert": 23
+        },
+        "KERNPAN": {
+          "alert": 18
+        },
+        "MMCS": {
+          "alert": 3
+        },
+        "KERNSERV": {
+          "no_alert": 94
+        }
+      }
+    },
+    "existing_model": {
+      "confusion_normal_alert": [
+        [
+          680028,
+          2195
+        ],
+        [
+          3,
+          498
+        ]
+      ],
+      "scored": 682724,
+      "unscored": 0,
+      "precision": 0.18492387671741553,
+      "recall": 0.9940119760479041,
+      "fpr": 0.0032174230420258477,
+      "f1": 0.3118346900438322,
+      "by_category": {
+        "-": {
+          "no_alert": 680028,
+          "alert": 2195
+        },
+        "KERNMC": {
+          "alert": 5
+        },
+        "KERNPOW": {
+          "alert": 192
+        },
+        "LINKIAP": {
+          "alert": 166
+        },
+        "MASABNORM": {
+          "alert": 23
+        },
+        "KERNPAN": {
+          "alert": 18
+        },
+        "MMCS": {
+          "no_alert": 3
+        },
+        "KERNSERV": {
+          "alert": 94
+        }
+      }
+    },
+    "rules": {
+      "confusion_normal_alert": [
+        [
+          621724,
+          60499
+        ],
+        [
+          0,
+          501
+        ]
+      ],
+      "scored": 682724,
+      "unscored": 0,
+      "precision": 0.00821311475409836,
+      "recall": 1.0,
+      "fpr": 0.08867921486082997,
+      "f1": 0.01629241800946326,
+      "by_category": {
+        "-": {
+          "alert": 60499,
+          "no_alert": 621724
+        },
+        "KERNMC": {
+          "alert": 5
+        },
+        "KERNPOW": {
+          "alert": 192
+        },
+        "LINKIAP": {
+          "alert": 166
+        },
+        "MASABNORM": {
+          "alert": 23
+        },
+        "KERNPAN": {
+          "alert": 18
+        },
+        "MMCS": {
+          "alert": 3
+        },
+        "KERNSERV": {
+          "alert": 94
+        }
+      }
+    },
+    "validation_threshold_model": {
+      "confusion_normal_alert": [
+        [
+          675524,
+          6699
+        ],
+        [
+          117,
+          384
+        ]
+      ],
+      "scored": 682724,
+      "unscored": 0,
+      "precision": 0.05421431596781025,
+      "recall": 0.7664670658682635,
+      "fpr": 0.009819369912770458,
+      "f1": 0.10126582278481013,
+      "by_category": {
+        "-": {
+          "alert": 6699,
+          "no_alert": 675524
+        },
+        "KERNMC": {
+          "alert": 5
+        },
+        "KERNPOW": {
+          "alert": 192
+        },
+        "LINKIAP": {
+          "alert": 166
+        },
+        "MASABNORM": {
+          "no_alert": 23
+        },
+        "KERNPAN": {
+          "alert": 18
+        },
+        "MMCS": {
+          "alert": 3
+        },
+        "KERNSERV": {
+          "no_alert": 94
+        }
+      }
+    }
+  },
+  "adapter_check": 20,
+  "limitations": [
+    "Nowy model to procedura treningowa wyłącznie na szablonach treningowych, nie zapisany model aplikacji.",
+    "Stary model mógł być trenowany na szablonach testowych; jego porównanie jest orientacyjne.",
+    "Podział po dokładnych szablonach nie wyklucza podobnych wzorców ani wspólnych incydentów.",
+    "Szablony Loghub 2.0 opracowano na całym zbiorze; nie jest to niezależny system ani nieoglądany wcześniej zbiór.",
+    "Etykiety oznaczają alerty zbioru, a nie potwierdzone ataki; regułę oceniono bez kolumny etykiety.",
+    "Model i reguły mają różne przeznaczenie; progi i reguła nie były dostrajane do testu."
+  ]
+}

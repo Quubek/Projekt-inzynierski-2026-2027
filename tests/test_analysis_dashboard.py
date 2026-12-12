@@ -23,6 +23,19 @@ def sample(log_format="ssh"):
     return json.loads((ROOT / f"data/samples/{log_format}_request.json").read_text(encoding="utf-8"))
 
 
+def test_group_presentation_distinguishes_alerts_and_legacy_results():
+    from log_analyzer.contracts import EventGroup
+    from log_analyzer.dashboard.presentation import ml_group_text
+
+    group = EventGroup(group_id="1", event_ids=["e1"], ml_prediction="anomaly",
+                       ml_label="alert", ml_score_type="probability", ml_score=0.8)
+    assert ml_group_text(group).startswith("Alert modelu")
+    group.ml_prediction, group.ml_label = "normal", "no_alert"
+    assert ml_group_text(group).startswith("Brak alertu modelu")
+    group.ml_prediction, group.ml_label = "anomaly", None
+    assert ml_group_text(group).startswith("Wskazanie modelu")
+
+
 @pytest.mark.parametrize("log_format", ["ssh", "hdfs"])
 def test_dashboard_client_uses_existing_analysis_endpoint(log_format):
     backend = TestClient(api_app)
@@ -137,6 +150,23 @@ def test_empty_input_never_calls_api(monkeypatch):
     assert not page.exception
     assert "Wklej logi" in page.error[0].value
     assert not page.dataframe
+    client.analyze.assert_not_called()
+
+
+def test_thunderbird_auto_selection_explains_manual_choice_without_analysis(monkeypatch):
+    client = mock_analysis_api(monkeypatch)
+    client.detect_model.return_value = ModelDetectionResponse(
+        model_id=None, title=None, confidence="unknown",
+        reason="Rozpoznano Thunderbird. Wybierz model ręcznie.", input_type=None,
+    )
+    page = analysis_page()
+    page.text_area(key="analysis_text").set_value(
+        "- 1131566461 2005.11.09 dn228 Nov 9 12:01:01 dn228/dn228 crond: session closed"
+    )
+    page.button(key="submit_analysis").click().run()
+    assert not page.exception
+    assert any("Thunderbird" in item.value and "ręcznie" in item.value for item in page.error)
+    assert all(item.key != "confirm_analysis" for item in page.button)
     client.analyze.assert_not_called()
 
 

@@ -1,0 +1,186 @@
+{
+  "source_sha256": "1bd8cb4a8b163b5085d21d8e0d4cd844e01748cdcc0888c6380e0fb34ca85591",
+  "structured_sha256": "a6e612b8e858af6153d1b83221137561097cfddae5b305dbf1fc4e72745ec344",
+  "training_metrics_sha256": "cfeef824eebfd630265c1526511666ffbf2c8cc6e437782de005825cf1c314d5",
+  "source_lines": 4631261,
+  "temporal_boundary": 3705008,
+  "template_hash_seed": 20261217,
+  "excluded": {
+    "content_mismatch": 4
+  },
+  "overlapping_template_split_count": 0,
+  "overlapping_temporal_template_count": 180,
+  "splits": {
+    "template_development": {
+      "template_count": 254,
+      "before": {
+        "confusion_normal_alert": [
+          [
+            2811962,
+            796256
+          ],
+          [
+            0,
+            316370
+          ]
+        ],
+        "scored": 3924588,
+        "unscored": 0,
+        "precision": 0.2843453235858231,
+        "recall": 1.0,
+        "fpr": 0.2206784623323757,
+        "f1": 0.4427864038807666
+      },
+      "candidate": {
+        "confusion_normal_alert": [
+          [
+            2947056,
+            661162
+          ],
+          [
+            0,
+            316370
+          ]
+        ],
+        "scored": 3924588,
+        "unscored": 0,
+        "precision": 0.3236415789969024,
+        "recall": 1.0,
+        "fpr": 0.18323781988782276,
+        "f1": 0.48901694255051775
+      },
+      "removed_signals_by_category": {
+        "-": 135094
+      }
+    },
+    "template_holdout": {
+      "template_count": 65,
+      "before": {
+        "confusion_normal_alert": [
+          [
+            578573,
+            112244
+          ],
+          [
+            0,
+            15852
+          ]
+        ],
+        "scored": 706669,
+        "unscored": 0,
+        "precision": 0.12375093679740194,
+        "recall": 1.0,
+        "fpr": 0.16248007793670394,
+        "f1": 0.2202462000166727
+      },
+      "candidate": {
+        "confusion_normal_alert": [
+          [
+            578573,
+            112244
+          ],
+          [
+            0,
+            15852
+          ]
+        ],
+        "scored": 706669,
+        "unscored": 0,
+        "precision": 0.12375093679740194,
+        "recall": 1.0,
+        "fpr": 0.16248007793670394,
+        "f1": 0.2202462000166727
+      },
+      "removed_signals_by_category": {}
+    },
+    "temporal_development": {
+      "template_count": 242,
+      "before": {
+        "confusion_normal_alert": [
+          [
+            2753574,
+            665260
+          ],
+          [
+            0,
+            286174
+          ]
+        ],
+        "scored": 3705008,
+        "unscored": 0,
+        "precision": 0.30078176731123757,
+        "recall": 1.0,
+        "fpr": 0.19458680942098974,
+        "f1": 0.4624630739297096
+      },
+      "candidate": {
+        "confusion_normal_alert": [
+          [
+            2753574,
+            665260
+          ],
+          [
+            0,
+            286174
+          ]
+        ],
+        "scored": 3705008,
+        "unscored": 0,
+        "precision": 0.30078176731123757,
+        "recall": 1.0,
+        "fpr": 0.19458680942098974,
+        "f1": 0.4624630739297096
+      },
+      "removed_signals_by_category": {}
+    },
+    "temporal_holdout": {
+      "template_count": 257,
+      "before": {
+        "confusion_normal_alert": [
+          [
+            636961,
+            243240
+          ],
+          [
+            0,
+            46048
+          ]
+        ],
+        "scored": 926249,
+        "unscored": 0,
+        "precision": 0.15917701391001354,
+        "recall": 1.0,
+        "fpr": 0.27634597097708363,
+        "f1": 0.2746379750459241
+      },
+      "candidate": {
+        "confusion_normal_alert": [
+          [
+            772055,
+            108146
+          ],
+          [
+            0,
+            46048
+          ]
+        ],
+        "scored": 926249,
+        "unscored": 0,
+        "precision": 0.2986367822353658,
+        "recall": 1.0,
+        "fpr": 0.12286511830820461,
+        "f1": 0.45992349257398546
+      },
+      "removed_signals_by_category": {
+        "-": 135094
+      }
+    }
+  },
+  "limitations": [
+    "Dane i szablony były wcześniej badane; ten test nie jest ślepy ani z innego systemu.",
+    "Podział według dokładnego tekstu szablonu nie wyklucza podobnych wzorców i wspólnych incydentów.",
+    "Kandydata wybrano na podstawie części rozwojowej szablonów, która obejmuje również późniejsze linie podziału czasowego; nie jest to dla niego niezależny test.",
+    "Podział czasowy może zawierać te same szablony po obu stronach.",
+    "Etykieta logu nie potwierdza ani nie wyklucza faktycznej awarii."
+  ]
+}

@@ -17,8 +17,12 @@ def _metric_text(metrics: dict | None, key: str) -> str:
     if not metrics:
         return "brak danych"
     value = metrics.get(key)
-    if value is None and isinstance(metrics.get("test"), dict):
-        value = metrics["test"].get(key)
+    if value is None:
+        for section in ("test", "test_candidate"):
+            if isinstance(metrics.get(section), dict):
+                value = metrics[section].get(key)
+                if value is not None:
+                    break
     return f"{value:.2%}" if isinstance(value, (int, float)) else "brak danych"
 
 
@@ -58,7 +62,7 @@ def _trace_rows(upload) -> tuple[list[str], list[list[float]], list[str]]:
 def _show_model_metrics(model: dict) -> None:
     metrics = model.get("metrics")
     if model["training_type"] == "unsupervised":
-        st.info("Model nienadzorowany: dane treningowe nie mają etykiet normal/anomalia. Nie ma metryk Precision, Recall ani F1.")
+        st.info("Model nienadzorowany nie uczy się z etykiet. Precision, Recall i F1 wymagają odpowiednio oznaczonych danych testowych i odnoszą się do konkretnego zadania.")
         if metrics:
             rate = metrics.get("training_sample_outlier_rate")
             count = metrics.get("training_sample_rows")

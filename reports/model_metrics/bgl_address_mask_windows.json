@@ -1,0 +1,375 @@
+{
+  "sampling": "17 równomiernych okien po 500 linii, batch osobno; 2k i okna pochodzą z tego samego zbioru",
+  "baseline": {
+    "dataset": "BGL",
+    "source_lines": 4631261,
+    "window_starts": [
+      136199,
+      408597,
+      680995,
+      953392,
+      1225790,
+      1498188,
+      1770586,
+      2042983,
+      2315381,
+      2587779,
+      2860176,
+      3132574,
+      3404972,
+      3677370,
+      3949767,
+      4222165,
+      4494563
+    ],
+    "window_size": 500,
+    "evaluated_lines": 8500,
+    "invalid_lines": 0,
+    "content_mismatches": 0,
+    "exact_group_line_fraction": 1.0,
+    "pair_precision": 1.0,
+    "pair_recall": 1.0,
+    "unknown_model_templates": null,
+    "windows": [
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 47132,
+        "predicted_pairs": 47132,
+        "reference_pairs": 47132,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 115961,
+        "predicted_pairs": 115961,
+        "reference_pairs": 115961,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 30764,
+        "predicted_pairs": 30764,
+        "reference_pairs": 30764,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 88969,
+        "predicted_pairs": 88969,
+        "reference_pairs": 88969,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124251,
+        "predicted_pairs": 124251,
+        "reference_pairs": 124251,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 75246,
+        "predicted_pairs": 75246,
+        "reference_pairs": 75246,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 59022,
+        "predicted_pairs": 59022,
+        "reference_pairs": 59022,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 62251,
+        "predicted_pairs": 62251,
+        "reference_pairs": 62251,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 36829,
+        "predicted_pairs": 36829,
+        "reference_pairs": 36829,
+        "invalid": 0,
+        "content_mismatches": 0
+      }
+    ]
+  },
+  "address_mask": {
+    "dataset": "BGL",
+    "source_lines": 4631261,
+    "window_starts": [
+      136199,
+      408597,
+      680995,
+      953392,
+      1225790,
+      1498188,
+      1770586,
+      2042983,
+      2315381,
+      2587779,
+      2860176,
+      3132574,
+      3404972,
+      3677370,
+      3949767,
+      4222165,
+      4494563
+    ],
+    "window_size": 500,
+    "evaluated_lines": 8500,
+    "invalid_lines": 0,
+    "content_mismatches": 0,
+    "exact_group_line_fraction": 1.0,
+    "pair_precision": 1.0,
+    "pair_recall": 1.0,
+    "unknown_model_templates": null,
+    "windows": [
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 47132,
+        "predicted_pairs": 47132,
+        "reference_pairs": 47132,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 115961,
+        "predicted_pairs": 115961,
+        "reference_pairs": 115961,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124750,
+        "predicted_pairs": 124750,
+        "reference_pairs": 124750,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 30764,
+        "predicted_pairs": 30764,
+        "reference_pairs": 30764,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 88969,
+        "predicted_pairs": 88969,
+        "reference_pairs": 88969,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 124251,
+        "predicted_pairs": 124251,
+        "reference_pairs": 124251,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 75246,
+        "predicted_pairs": 75246,
+        "reference_pairs": 75246,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 59022,
+        "predicted_pairs": 59022,
+        "reference_pairs": 59022,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 62251,
+        "predicted_pairs": 62251,
+        "reference_pairs": 62251,
+        "invalid": 0,
+        "content_mismatches": 0
+      },
+      {
+        "n": 500,
+        "exact_lines": 500,
+        "matching_pairs": 36829,
+        "predicted_pairs": 36829,
+        "reference_pairs": 36829,
+        "invalid": 0,
+        "content_mismatches": 0
+      }
+    ]
+  }
+}
