@@ -67,7 +67,8 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 - Strona startowa ma tytuł **Analizator logów**, bez numerowania i etykiet dostępności kafelków.
   Obok kafelków sekcja **Jak działają reguły?** wyjaśnia ich rolę.
   Przycisk **Przeglądaj reguły** otwiera osobny **Katalog reguł**: ID, nazwę i pełny opis.
-  Katalog umożliwia wyszukiwanie po tych polach i wyświetla do 25 reguł na stronie.
+  Katalog umożliwia wyszukiwanie po tych polach, wyświetla do 25 reguł na stronie
+  i ma przyciski poprzedniej oraz następnej strony nad listą i pod nią.
   Pogrubione nazwy reguł w szczegółach wykrycia i raporcie mają podpowiedź po najechaniu;
   kliknięcie rozwija pełny opis i identyfikator.
   Nowe wykrycia zapisują nazwę i opis użytej wersji reguły, aby historyczny raport zachował warunki analizy.
@@ -77,10 +78,10 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   wskaźnik aktywności są ukryte. Operacje pokazują statyczne komunikaty zamiast
   kręcących ikon. Pasek faktycznego postępu przesyłania pliku pozostaje widoczny;
   po przesłaniu przyjmuje wartość 100%, bez animacji nieokreślonego postępu.
-- Analiza logów umożliwia wklejenie tekstu lub przesłanie pliku UTF-8 `.log`/`.txt`;
+- Analiza logów umożliwia wklejenie tekstu lub przesłanie pliku UTF-8 `.log`/`.txt`/JSONL;
   oba formularze pobierają formaty z katalogu modeli, a TraceBench przyjmuje CSV cech.
   Nie ma osobnych wyborów formatu i modelu: jedno pole pozwala wybrać automatyczny
-  dobór albo konkretny model, którego nazwa wskazuje format. Przed uruchomieniem
+  dobór albo konkretny model. Przed uruchomieniem
   dashboard pokazuje wybrany model i wymaga potwierdzenia.
 - Import pliku: wybierz **Prześlij plik** i w jednym polu wskaż automatyczny dobór
   albo konkretny model. Automatyczny dobór pokazuje rozpoznany model i prosi
@@ -137,8 +138,7 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   klasyfikatora, którego kalibracji nie potwierdzono; LinearSVC i Isolation
   Forest nie są interpretowane jak prawdopodobieństwa. Priorytet nie zastępuje
   oceny wpływu na usługę.
-- **Ocena modeli** zawiera metryki eksperymentów oraz katalog modeli, ich wejść,
-  dostępności i zapisanych metryk.
+- **Ocena modeli** zawiera katalog modeli, ich wejść, dostępności i zapisanych metryk.
 - Eksperymentalny `bgl_alert_loghub20_train_only` można wybrać ręcznie.
   Wagi klas wyliczono wyłącznie z treningu; test to późniejsze linie tego
   samego zbioru, a nie niezależny system. Model nie zastępuje automatycznego
@@ -196,22 +196,39 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   **Wykonane:** ręcznie sprawdzono komunikat po wyłączeniu Ollamy oraz ponowne generowanie
   i zapis po jej uruchomieniu. To sprawdzenie obsługi błędu, nie ocena jakości treści LLM.
 - Predykcja ML HDFS korzysta z dostępnych modeli HDFS_v1 wyświetlonych w formularzu analizy.
-- **Wykrycia i anomalie** pokazuje zapisane sygnały z reguł, sortowane według priorytetu,
-  z filtrami po analizie, regule, priorytecie i nazwie/adresie węzła. Lista jest stronicowana po 25.
+- **Wykrycia i anomalie** pokazuje zapisane sygnały z filtrami po analizie, regule,
+  priorytecie, nazwie/adresie węzła oraz dacie zapisania analizy. Daty graniczne
+  obejmują całe dni w UTC; wykrycia bez daty analizy nie pasują do filtra dat.
+  Wykrycia są pogrupowane według analizy;
+  pierwsza kolumna pokazuje czas zapisania w UTC, a pod nim ID analizy. Domyślnie najnowsze
+  analizy są pierwsze, a wykrycia w każdej analizie są sortowane według priorytetu.
+  Na stronie jest maksymalnie 30 wykryć; jeśli analiza jest dzielona między strony,
+  tabela pokazuje informację o kontynuacji.
+  Przyciski poprzedniej i następnej strony znajdują się nad wynikami i pod nimi.
+  Tabela pokazuje dane wykryć w osobnych kolumnach. Kliknięcie wiersza rozwija
+  szczegóły w tym samym miejscu; ponowne kliknięcie je zwija. Wiersze można też
+  obsługiwać klawiszami Enter i Spacja. Szczegóły rozsuwają się i zsuwają w tabeli;
+  animacja jest wyłączona, gdy w systemie ograniczono ruch. Zdarzenia źródłowe
+  w szczegółach są stronicowane po 50, a pełne źródła można pobrać jako JSON.
+  Kliknięcie nagłówka sortuje wykrycia w obrębie analiz przed podziałem na strony,
+  a kolejne odwraca kierunek. Nagłówek analizy sortuje same grupy według czasu.
+  Brakujące wartości są na końcu. Numer
+  loga oznacza pierwszy pokazany numer, a wyniki ML różnych typów mogą nie być porównywalne.
   Lista i szczegóły wykrycia pokazują numery wpisów źródłowych. Szczegóły zawierają
   uzasadnienie, wartości progów, oryginalne logi i pobieranie źródeł JSON.
   Można wygenerować raport wykrycia i wrócić do niego ze szczegółów raportu.
   Nie ma statusów ręcznego przeglądu typu „Nowe”/„Zamknięte”.
 - **Ocena modeli** pokazuje dostępne artefakty z `models/`, ich wymagany format
-  wejścia oraz dostępne metryki z `reports/model_metrics/`. Jeśli są też osobne
-  wyniki eksperymentów, widok pokazuje Precision, Recall, F1, Accuracy, ROC AUC/AP
-  i macierz pomyłek. Szczegóły w
+  wejścia oraz dostępne metryki z `reports/model_metrics/`. Szczegóły w
   [instrukcji integracji](integracja-modulow.md).
 - Historia jest uporządkowana od najnowszego raportu, po 25 wpisów na stronie.
-- Filtry obejmują host, brak danych o hoście, fragment ID oraz datę utworzenia.
+  Przyciski poprzedniej i następnej strony znajdują się nad wynikami i pod nimi.
+- Filtry są stale widoczne i obejmują host, brak danych o hoście, fragment ID oraz datę utworzenia.
 - Obie graniczne daty w interfejsie obejmują całe wybrane dni w UTC.
 - Liczniki dotyczą całego wyniku filtrowania, a nie tylko widocznej strony.
-- Zaznacz wiersz i kliknij **Otwórz raport**, aby przejść do osobnego ekranu.
+- Kliknij wiersz raportu, aby przejść do osobnego ekranu. Wiersz można też
+  otworzyć klawiszem Enter lub Spacja. Sortowanie i wyszukiwanie w tabeli
+  dotyczą bieżącej strony; CSV zawiera widoczne wiersze.
 - Szczegóły mają zakładki: Podsumowanie, Zdarzenia źródłowe i Dane raportu.
 - Metadane wspólnego raportu zawierają wszystkie `group_ids` oraz dostępne `hosts`.
   Przy wielu hostach `host` pozostaje pusty, a podgląd pokazuje „Wiele hostów”.
@@ -268,6 +285,8 @@ Odczyt szczegółów: `GET /api/v1/reports/{report_id}`.
   Nieznana grupa odrzuca całą operację przed wywołaniem Ollamy. Endpoint
   zwraca zapisany raport (HTTP 201). Wymaga Ollamy.
 - `GET /api/v1/findings` — stronicowana lista, filtry: `analysis_id`, `priority`, `rule_id`, `query`.
+- `GET /api/v1/findings/grouped` — lista pogrupowana według analizy; opcjonalne
+  `analysis_date_from` i `analysis_date_to` określają włącznie dni UTC (`YYYY-MM-DD`).
 - `GET /api/v1/findings/{finding_id}` — szczegóły zapisanego wskazania.
 - `GET /api/v1/evaluation` — odczytuje wyniki eksperymentów HD.
 

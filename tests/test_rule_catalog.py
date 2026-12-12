@@ -41,9 +41,33 @@ def test_catalog_pagination_and_search_reset_page(monkeypatch):
     page.run()
     assert any(item.value == "TEST-000" for item in page.text)
     assert not any(item.value == "TEST-029" for item in page.text)
-    page.number_input(key="rule_catalog_page").set_value(2).run()
+    assert page.button(key="rule_catalog_prev").disabled
+    assert not page.button(key="rule_catalog_next").disabled
+    assert page.button(key="rule_catalog_prev_bottom").disabled
+    assert not page.button(key="rule_catalog_next_bottom").disabled
+    assert sum("Strona 1 z 2" in item.value for item in page.caption) == 2
+    page.button(key="rule_catalog_next_bottom").click().run()
     assert any(item.value == "TEST-029" for item in page.text)
     assert not any(item.value == "TEST-000" for item in page.text)
-    page.text_input(key="rule_catalog_search").set_value("Warunek 0.").run()
-    assert not page.exception and page.number_input(key="rule_catalog_page").value == 1
+    assert not page.button(key="rule_catalog_prev").disabled
+    assert page.button(key="rule_catalog_next").disabled
+    assert not page.button(key="rule_catalog_prev_bottom").disabled
+    assert page.button(key="rule_catalog_next_bottom").disabled
+    assert sum("Strona 2 z 2" in item.value for item in page.caption) == 2
+    page.button(key="rule_catalog_prev").click().run()
     assert any(item.value == "TEST-000" for item in page.text)
+    assert page.button(key="rule_catalog_prev").disabled
+    assert page.button(key="rule_catalog_prev_bottom").disabled
+    page.button(key="rule_catalog_next").click().run()
+    page.text_input(key="rule_catalog_search").set_value("Warunek 0.").run()
+    assert not page.exception
+    assert any("Strona 1 z 1" in item.value for item in page.caption)
+    assert page.button(key="rule_catalog_prev").disabled
+    assert page.button(key="rule_catalog_next").disabled
+    assert page.button(key="rule_catalog_prev_bottom").disabled
+    assert page.button(key="rule_catalog_next_bottom").disabled
+    assert any(item.value == "TEST-000" for item in page.text)
+    page.text_input(key="rule_catalog_search").set_value("brak wyników").run()
+    assert page.info
+    assert page.button(key="rule_catalog_prev").disabled
+    assert page.button(key="rule_catalog_next").disabled

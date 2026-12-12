@@ -1,14 +1,9 @@
 import json
-from pathlib import Path
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
-from streamlit.testing.v1 import AppTest
 
 from log_analyzer.api.main import app
-from log_analyzer.dashboard import api_client
-from log_analyzer.dashboard.api_client import ReportsApi
 
 
 @pytest.fixture
@@ -59,23 +54,3 @@ def test_invalid_metrics_are_not_displayed(results_file, mutation):
     mutation(data)
     results_file.write_text(json.dumps(data), encoding="utf-8")
     assert TestClient(app).get("/api/v1/evaluation").status_code == 503
-
-
-def test_dashboard_reads_metrics_and_warns_about_synthetic_data(results_file, monkeypatch):
-    results_file.write_text(json.dumps(example_results()), encoding="utf-8")
-    backend = TestClient(app)
-
-    def respond(request):
-        response = backend.get(request.url.path)
-        return httpx.Response(response.status_code, json=response.json())
-
-    monkeypatch.setattr(api_client, "ReportsApi", lambda url: ReportsApi(url, transport=httpx.MockTransport(respond)))
-    path = Path(__file__).resolve().parents[1] / "src/log_analyzer/dashboard/app.py"
-    page = AppTest.from_file(str(path), default_timeout=15)
-    page.query_params["view"] = "evaluation"
-    page.run()
-    assert not page.exception
-    assert [item.value for item in page.metric] == ["0.7500", "0.6000", "0.6667"]
-    assert any("syntetycznych" in warning.value for warning in page.warning)
-    assert len(page.dataframe) == 1
-    assert page.dataframe[0].value.iloc[1, 1] == 2

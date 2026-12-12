@@ -17,10 +17,10 @@ section.result {margin-top:20px;padding:16px;border:1px solid #475569;border-rad
 [hidden] {display:none!important} @media(max-width:520px) {.row {grid-template-columns:1fr} body {padding:16px}}
 </style>
 <h1>Import pliku</h1>
-<p>Plik UTF-8 .log, .txt albo CSV TraceBench. Logi: do 2 GB (2048 MiB) i __MAX_LINES__ niepustych wpisów.
+<p>Plik UTF-8 .log, .txt, JSONL albo CSV TraceBench. Logi: do 2 GB (2048 MiB) i __MAX_LINES__ niepustych wpisów.
 Pojedynczy wpis: do 10 000 znaków. Wszystkie limity obowiązują jednocześnie.</p>
 <form id="upload">
-  <label>Plik z logami lub cechami<input id="file" type="file" accept=".log,.txt,.csv" required></label>
+  <label>Plik z logami lub cechami<input id="file" type="file" accept=".log,.txt,.jsonl,.json,.csv" required></label>
   <div class="row">
     <label>Format logów / model<select id="choice"><option value="auto">Automatyczny dobór formatu i modelu</option></select></label>
     <label>Kompletność danych<select id="scope"><option value="unknown">Nie ustalono</option><option value="sample">Próbka danych</option><option value="complete">Deklaruję pełny zapis</option></select></label>
@@ -119,24 +119,27 @@ byId('upload').onsubmit = async event => {
     reason += ` ${selectedModel.note}`;
   }
   if (!selectedModel) return status('Wybrany model nie jest dostępny w projekcie.', true);
-  if (selectedModel.input_type === 'trace_features' && !file.name.toLowerCase().endsWith('.csv')) {
+  if (selectedModel?.input_type === 'trace_features' && !file.name.toLowerCase().endsWith('.csv')) {
     return status('Wybrany format TraceBench wymaga pliku CSV.', true);
   }
-  if (selectedModel.input_type !== 'trace_features' && file.name.toLowerCase().endsWith('.csv')) {
+  if (selectedModel?.input_type !== 'trace_features' && file.name.toLowerCase().endsWith('.csv')) {
     return status('Wybrany format wymaga pliku .log lub .txt.', true);
   }
-  if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.model_id === 'ssh_outlier') {
-    reason += ' Reguły zostaną sprawdzone przed modelem; otrzyma on tylko nieobjęte wpisy.';
+  if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.input_type === 'hdfs_logs'
+      || selectedModel.input_type === 'hadoop_application') {
+    reason += ' Model grupowy zachowa pełny kontekst bloku lub aplikacji.';
+  } else if (selectedModel.input_type === 'trace_features') {
+    reason += ' TraceBench ocenia liczniki; reguły tekstowe nie mają zastosowania.';
   } else {
-    reason += ' Dla tego źródła brak aktywnych reguł parsera; wpisy trafią bezpośrednio do modelu.';
+    reason += ' Reguły zostaną sprawdzone przed modelem; modele liniowe otrzymają niewskazane wpisy.';
   }
-  if (selectedModel.input_type === 'trace_features' && file.size > 10 * 1024 * 1024) {
+  if (selectedModel?.input_type === 'trace_features' && file.size > 10 * 1024 * 1024) {
     return status('CSV TraceBench może mieć maksymalnie 10 MB.', true);
   }
   if (!window.confirm(`Przed uruchomieniem: ${modelTitle}. ${reason}\n\nCzy uruchomić analizę?`)) return status('Anulowano. Plik nie został przesłany.');
   const params = new URLSearchParams({source, model_id: modelId, data_scope: byId('scope').value});
-  if (selectedModel.input_type === 'hdfs_event_sequences' || selectedModel.input_type === 'hdfs_logs') params.set('log_format', 'hdfs');
-  if (selectedModel.model_id === 'ssh_outlier') params.set('log_format', 'ssh');
+  if (selectedModel?.input_type === 'hdfs_event_sequences' || selectedModel?.input_type === 'hdfs_logs') params.set('log_format', 'hdfs');
+  if (selectedModel?.model_id === 'ssh_outlier') params.set('log_format', 'ssh');
   if (byId('zone').value.trim()) params.set('source_timezone', byId('zone').value.trim());
   if (byId('year').value) params.set('source_year', byId('year').value);
   const xhr = new XMLHttpRequest();

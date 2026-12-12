@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from log_analyzer.contracts import (
     AnalysisImportResult, AnalysisSourceOptions, AnalyzeRequest, MAX_LOG_LINES,
-    ModelPredictionRequest,
+    MixedAnalyzeRequest, ModelPredictionRequest,
 )
 from log_analyzer.detection.model_analysis import analyze_model_request, build_model_analysis
 from log_analyzer.detection.model_inference import predict_with_model
@@ -60,7 +60,7 @@ def _default_model(source: str, models: list[dict]) -> dict | None:
                 compatible[0] if compatible else None)
 
 
-def build_file_import_router(analyze_and_save) -> APIRouter:
+def build_file_import_router(analyze_and_save, analyze_mixed_and_save) -> APIRouter:
     router = APIRouter()
 
     @router.get("/import", response_class=HTMLResponse, include_in_schema=False)
@@ -95,6 +95,13 @@ def build_file_import_router(analyze_and_save) -> APIRouter:
             async for chunk in request.stream():
                 reader.feed(chunk)
             lines = reader.finish()
+            if source == "mixed":
+                if (model_id != "auto" or log_format is not None or source_timezone or source_year is not None
+                        or data_scope != "unknown"):
+                    raise ValueError("Tryb mieszany nie przyjmuje modelu, formatu, strefy, roku ani deklaracji kompletności.")
+                result = await run_in_threadpool(analyze_mixed_and_save, MixedAnalyzeRequest(logs=lines))
+                return AnalysisImportResult(analysis_id=result.analysis_id, event_count=len(result.events),
+                                            finding_count=len(result.findings))
             if source == "auto" and log_format is not None:
                 # Jawny format parsera działa także bez dostępnych artefaktów modeli.
                 options = AnalysisSourceOptions(log_format=log_format, source_timezone=source_timezone,

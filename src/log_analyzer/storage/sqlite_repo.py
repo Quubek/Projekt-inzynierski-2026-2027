@@ -3,6 +3,10 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
+
+from log_analyzer.contracts import Finding
+from log_analyzer.detection.finding_order import FINDING_SORT_FIELDS, FindingSortField, finding_sort_value
 
 
 KATALOG_PROJEKTU = Path(__file__).resolve().parents[3]
@@ -77,8 +81,15 @@ def pobierz_analize(analysis_id: str) -> str | None:
     return wynik[0] if wynik else None
 
 
-def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rule_id=None, query=None) -> dict:
-    result = {"findings": [], "total": 0, "limit": limit, "offset": offset}
+def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rule_id=None, query=None,
+                     sort_by: FindingSortField | Literal["analysis"] | None = None, sort_order: str = "asc",
+                     analysis_date_from: str | None = None, analysis_date_to: str | None = None,
+                     grouped: bool = False) -> dict:
+    if sort_by is not None and sort_by not in FINDING_SORT_FIELDS and not (grouped and sort_by == "analysis"):
+        raise ValueError("Nieznana kolumna sortowania.")
+    if sort_order not in {"asc", "desc"}:
+        raise ValueError("Nieznany kierunek sortowania.")
+    result = {"groups" if grouped else "findings": [], "total": 0, "limit": limit, "offset": offset}
     if not SCIEZKA_BAZY.is_file():
         return result
     conditions, params = [], []
@@ -92,17 +103,71 @@ def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rul
     if query:
         conditions.append("(instr(lower(title), lower(?)) > 0 OR instr(lower(coalesce(node, '')), lower(?)) > 0)")
         params.extend([query, query])
-    where = " WHERE " + " AND ".join(conditions) if conditions else ""
     with closing(sqlite3.connect(SCIEZKA_BAZY.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='wykrycia'").fetchone():
             return result
         connection.execute("BEGIN")
+        has_analyses = None
+        if grouped or analysis_date_from or analysis_date_to:
+            has_analyses = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='analizy'"
+            ).fetchone()
+        if analysis_date_from or analysis_date_to:
+            if not has_analyses:
+                return result
+            # Czas analizy jest zapisywany jako ISO 8601 w UTC.
+            date_conditions = ["a.analysis_id = wykrycia.analysis_id"]
+            if analysis_date_from:
+                date_conditions.append("substr(a.created_at, 1, 10) >= ?")
+                params.append(analysis_date_from)
+            if analysis_date_to:
+                date_conditions.append("substr(a.created_at, 1, 10) <= ?")
+                params.append(analysis_date_to)
+            conditions.append("EXISTS (SELECT 1 FROM analizy a WHERE " + " AND ".join(date_conditions) + ")")
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
         result["total"] = connection.execute("SELECT COUNT(*) FROM wykrycia" + where, params).fetchone()[0]
+        if sort_by is None or sort_by == "analysis":
+            order = ("CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
+                     "WHEN 'low' THEN 3 ELSE 4 END, created_at DESC, finding_id")
+            select = "finding_json"
+            select_params = []
+        else:
+            connection.create_function(
+                "finding_sort_key", 2,
+                lambda raw, field: finding_sort_value(Finding.model_validate_json(raw), field),
+                deterministic=True,
+            )
+            select = "finding_json, finding_sort_key(finding_json, ?) AS sort_key"
+            select_params = [sort_by]
+            order = f"sort_key IS NULL, sort_key {sort_order.upper()}, created_at DESC, finding_id"
+        if grouped:
+            created = "(SELECT created_at FROM analizy WHERE analysis_id = wykrycia.analysis_id)" if has_analyses else "NULL"
+            select += f", analysis_id, {created} AS analysis_created_at"
+            direction = sort_order.upper() if sort_by == "analysis" else "DESC"
+            order = f"analysis_created_at IS NULL, analysis_created_at {direction}, analysis_id, " + order
+            start = max(0, offset - 1)
+            preceding = offset - start
+            rows = connection.execute(
+                "SELECT " + select + " FROM wykrycia" + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                [*select_params, *params, limit + preceding + 1, start],
+            ).fetchall()
+            selected = rows[preceding:preceding + limit]
+            for row in selected:
+                item_id, created_at = row[-2:]
+                if not result["groups"] or result["groups"][-1]["analysis_id"] != item_id:
+                    result["groups"].append({
+                        "analysis_id": item_id, "created_at": created_at, "findings": [],
+                        "continued_from_previous": False, "continues_on_next": False,
+                    })
+                result["groups"][-1]["findings"].append(json.loads(row[0]))
+            if selected:
+                result["groups"][0]["continued_from_previous"] = preceding > 0 and rows[0][-2] == selected[0][-2]
+                following = preceding + len(selected)
+                result["groups"][-1]["continues_on_next"] = following < len(rows) and rows[following][-2] == selected[-1][-2]
+            return result
         rows = connection.execute(
-            "SELECT finding_json FROM wykrycia" + where +
-            " ORDER BY CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 "
-            "WHEN 'low' THEN 3 ELSE 4 END, created_at DESC, finding_id LIMIT ? OFFSET ?",
-            [*params, limit, offset],
+            "SELECT " + select + " FROM wykrycia" + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+            [*select_params, *params, limit, offset],
         ).fetchall()
         result["findings"] = [json.loads(row[0]) for row in rows]
     return result

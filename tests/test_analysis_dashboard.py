@@ -143,6 +143,20 @@ def test_analysis_form_sends_logs_and_shows_parsing_only(monkeypatch):
     assert client.analyze.call_count == 1
 
 
+def test_dashboard_hides_mixed_option_and_resets_previous_selection(monkeypatch):
+    client = mock_analysis_api(monkeypatch)
+    page = AppTest.from_file(str(APP), default_timeout=15)
+    page.query_params["view"] = "analysis"
+    page.session_state["analysis_model_id"] = "mixed"
+    page.session_state["pending_analysis"] = {"kind": "mixed", "fingerprint": "old"}
+    page.run(timeout=15)
+    assert not page.exception
+    assert page.selectbox(key="analysis_model_id").value == "auto"
+    assert "Analiza mieszana — wiele modeli" not in page.selectbox(key="analysis_model_id").options
+    assert all(button.key != "confirm_analysis" for button in page.button)
+    client.analyze_mixed.assert_not_called()
+
+
 def test_empty_input_never_calls_api(monkeypatch):
     client = mock_analysis_api(monkeypatch)
     page = analysis_page()

@@ -60,8 +60,8 @@ def render_analysis_result(result: AnalysisResponse) -> None:
     detection_text = {
         "not_configured": "Predykcja ML nie została wykonana.",
         "not_run": "Modelu nie uruchomiono: wpisy wskazały reguły.",
-        "completed": "Wybrany model ML zakończył ocenę.",
-        "partial": "Model ML ocenił tylko część danych. Szczegóły znajdują się w uwagach do wyniku.",
+        "completed": "Ocena ML zakończona.",
+        "partial": "Ocena ML objęła tylko część danych. Szczegóły znajdują się w uwagach do wyniku.",
     }[result.detection_status]
     st.info(
         "Przetwarzanie zakończono. " + detection_text + " "
@@ -106,6 +106,7 @@ def render_analysis_result(result: AnalysisResponse) -> None:
             "Komponent": event.component,
             "Operacja": EVENT_TYPES.get(event.event_type, event.event_type),
             "Źródło oceny": {"rules": "Reguły", "model": "Model ML", "unscored": "Nie oceniono"}.get(event.decision_source, "Nie zapisano"),
+            "Model": event.decision_model_id or "—",
             **event_address_columns(event),
         } for event in filtered], hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
             key=f"analysis_events_{result.analysis_id}_{hashlib.sha256('|'.join(e.event_id for e in filtered).encode()).hexdigest()[:12]}")
@@ -337,9 +338,7 @@ def render_analysis() -> None:
         render_saved_analysis()
         return
     if not available_models:
-        st.error("API nie znalazło dostępnych artefaktów modeli. Reguły HDFS/SSH wymagają obecnie co najmniej jednego modelu awaryjnego.")
-        render_saved_analysis()
-        return
+        st.warning("API nie znalazło dostępnych modeli.")
     model_by_id = {item["model_id"]: item for item in available_models}
     for key, default in (("analysis_text", ""), ("analysis_model_id", "auto")):
         if key not in st.session_state:
@@ -350,7 +349,8 @@ def render_analysis() -> None:
     with st.form("analysis_form"):
         model_id = st.selectbox(
             "Format logów / model", ["auto", *model_by_id], key="analysis_model_id",
-            format_func=lambda value: "Automatyczny dobór formatu i modelu" if value == "auto" else model_by_id[value]["title"],
+            format_func=lambda value: ("Automatyczny dobór formatu i modelu" if value == "auto" else
+                                      model_by_id[value]["title"]),
         )
         selected_model = model_by_id.get(model_id)
         if selected_model:
@@ -379,7 +379,8 @@ def render_analysis() -> None:
          hashlib.sha256(trace_upload.getvalue()).hexdigest() if trace_upload else None], ensure_ascii=False,
     ).encode()).hexdigest()
     pending_analysis = st.session_state.get("pending_analysis")
-    if pending_analysis and pending_analysis.get("fingerprint") != pending_fingerprint:
+    if pending_analysis and (pending_analysis.get("kind") == "mixed"
+                             or pending_analysis.get("fingerprint") != pending_fingerprint):
         st.session_state.pop("pending_analysis", None)
         pending_analysis = None
     if submitted:
@@ -448,13 +449,14 @@ def render_analysis() -> None:
                     )
                     model_request = request
                     request_kind = "analysis"
-                    reason += " Reguły i model ocenią te same wpisy; ich wskazania będą pokazane osobno."
+                    reason += (" HDFS zachowuje kontekst bloku." if parser_format == "hdfs"
+                               else " Model otrzyma wpisy niewskazane przez reguły.")
                 else:
                     if not logs:
                         raise ValueError("Wklej co najmniej jeden wpis logu.")
                     model_request = ModelPredictionRequest(model_id=model_id, logs=logs)
                     request_kind = "prediction"
-                    reason += " Dla tego źródła nie ma aktywnych reguł parsera; wszystkie wpisy trafią do modelu."
+                    reason += " Reguły tekstowe zostaną sprawdzone przed modelem."
             st.session_state["pending_analysis"] = {
                 "kind": request_kind, "request": model_request.model_dump(mode="json"),
                 "title": model_title, "reason": reason,
@@ -473,10 +475,12 @@ def render_analysis() -> None:
                         request = AnalyzeRequest.model_validate(pending_analysis["request"])
                         with working_message("Sprawdzam reguły i oceniam dostępne wpisy modelem…"):
                             result = api.analyze(request)
-                    else:
+                    elif pending_analysis["kind"] == "prediction":
                         request = ModelPredictionRequest.model_validate(pending_analysis["request"])
                         with working_message("Model ocenia wpisy…"):
                             result = api.analyze_model(request)
+                    else:
+                        raise ValueError("Nieznany rodzaj przygotowanej analizy. Przygotuj analizę ponownie.")
                     st.session_state["analysis_result"] = result.model_dump(mode="json")
                     st.session_state["analysis_result_fingerprint"] = pending_fingerprint
                 st.session_state.pop("pending_analysis", None)

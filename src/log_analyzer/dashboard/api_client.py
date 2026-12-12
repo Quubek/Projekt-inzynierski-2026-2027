@@ -4,8 +4,8 @@ import httpx
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, ModelCatalogResponse,
-    ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest, RaportZdarzen, ReportHistory,
+    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GroupedFindingHistory, ModelCatalogResponse,
+    MixedAnalyzeRequest, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest, RaportZdarzen, ReportHistory,
 )
 
 
@@ -96,6 +96,14 @@ class ReportsApi:
         except ValidationError as error:
             raise ReportsApiError("Wynik analizy nie jest zgodny z kontraktem danych.") from error
 
+    def analyze_mixed(self, request: MixedAnalyzeRequest) -> AnalysisResponse:
+        try:
+            return AnalysisResponse.model_validate(self._request(
+                "POST", "/api/v1/analyze/mixed", payload=request.model_dump(mode="json"),
+            ))
+        except ValidationError as error:
+            raise ReportsApiError("Wynik analizy mieszanej nie jest zgodny z kontraktem danych.") from error
+
     def models(self) -> ModelCatalogResponse:
         try:
             return ModelCatalogResponse.model_validate(self._request("GET", "/api/v1/models"))
@@ -134,6 +142,12 @@ class ReportsApi:
             return FindingHistory.model_validate(self._request("GET", "/api/v1/findings", params=params))
         except ValidationError as error:
             raise ReportsApiError("Lista wykryć nie ma wymaganej struktury.") from error
+
+    def grouped_findings(self, **params) -> GroupedFindingHistory:
+        try:
+            return GroupedFindingHistory.model_validate(self._request("GET", "/api/v1/findings/grouped", params=params))
+        except ValidationError as error:
+            raise ReportsApiError("Lista grup wykryć nie ma wymaganej struktury.") from error
 
     def finding(self, finding_id: str) -> Finding:
         try:

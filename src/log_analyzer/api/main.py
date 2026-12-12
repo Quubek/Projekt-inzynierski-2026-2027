@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from uuid import UUID
 from typing import Literal
@@ -16,16 +16,18 @@ from ollama import ResponseError
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GenerateReportRequest,
-    ModelCatalogResponse, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest,
+    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GroupedFindingHistory, GenerateReportRequest,
+    MixedAnalyzeRequest, ModelCatalogResponse, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest,
     ModelPredictionResponse, RaportZdarzen, ReportHistory,
 )
 from log_analyzer.evaluation import load_evaluation_results
 from log_analyzer.detection.model_analysis import analyze_model_request
+from log_analyzer.detection.mixed_analysis import analyze_mixed
 from log_analyzer.detection.model_inference import catalog_response, predict_with_model
 from log_analyzer.detection.model_registry import list_models
 from log_analyzer.detection.model_selection import detect_model
 from log_analyzer.detection.catalog import RULES_VERSION
+from log_analyzer.detection.finding_order import FindingSortField
 from log_analyzer.pipeline import analyze
 from log_analyzer.reporting import service as reporting_service
 from log_analyzer.reporting.ollama_klient import ContradictoryModelOutputError, EmptyModelOutputError
@@ -115,7 +117,20 @@ def analyze_with_model_only(request: ModelPredictionRequest):
     return result
 
 
-app.include_router(build_file_import_router(analyze_logs))
+@app.post("/api/v1/analyze/mixed", response_model=AnalysisResponse)
+def analyze_mixed_logs(request: MixedAnalyzeRequest):
+    try:
+        result = analyze_mixed(request, predict_model)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    try:
+        sqlite_repo.zapisz_analize(result.model_dump_json())
+    except sqlite3.Error as error:
+        raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
+    return result
+
+
+app.include_router(build_file_import_router(analyze_logs, analyze_mixed_logs))
 
 
 @app.get("/results/{analysis_id}", response_class=HTMLResponse, include_in_schema=False)
@@ -143,11 +158,39 @@ def list_findings(
     priority: Literal["unassessed", "low", "medium", "high", "critical"] | None = None,
     rule_id: str | None = Query(default=None, max_length=40),
     query: str | None = Query(default=None, max_length=150),
+    sort_by: FindingSortField | None = None,
+    sort_order: Literal["asc", "desc"] = "asc",
 ):
     try:
         return FindingHistory.model_validate(sqlite_repo.pobierz_wykrycia(
             limit=limit, offset=offset, analysis_id=str(analysis_id) if analysis_id else None,
-            priority=priority, rule_id=rule_id, query=query,
+            priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order,
+        ))
+    except (sqlite3.Error, ValueError) as error:
+        raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error
+
+
+@app.get("/api/v1/findings/grouped", response_model=GroupedFindingHistory)
+def list_grouped_findings(
+    limit: int = Query(default=30, ge=1, le=100), offset: int = Query(default=0, ge=0),
+    analysis_id: UUID | None = None,
+    priority: Literal["unassessed", "low", "medium", "high", "critical"] | None = None,
+    rule_id: str | None = Query(default=None, max_length=40),
+    query: str | None = Query(default=None, max_length=150),
+    analysis_date_from: date | None = None,
+    analysis_date_to: date | None = None,
+    sort_by: FindingSortField | Literal["analysis"] | None = None,
+    sort_order: Literal["asc", "desc"] = "asc",
+):
+    if analysis_date_from and analysis_date_to and analysis_date_from > analysis_date_to:
+        raise HTTPException(status_code=422, detail="Data początkowa nie może być późniejsza od końcowej.")
+    try:
+        return GroupedFindingHistory.model_validate(sqlite_repo.pobierz_wykrycia(
+            limit=limit, offset=offset, analysis_id=str(analysis_id) if analysis_id else None,
+            priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order,
+            analysis_date_from=analysis_date_from.isoformat() if analysis_date_from else None,
+            analysis_date_to=analysis_date_to.isoformat() if analysis_date_to else None,
+            grouped=True,
         ))
     except (sqlite3.Error, ValueError) as error:
         raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error

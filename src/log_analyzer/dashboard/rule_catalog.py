@@ -4,6 +4,7 @@ import math
 
 import streamlit as st
 
+from log_analyzer.dashboard.navigation import render_pagination
 from log_analyzer.detection.catalog import RULE_NAMES, RULES_VERSION, rule_definition
 
 
@@ -22,11 +23,10 @@ def render_rule_catalog() -> None:
         st.session_state["rule_catalog_page"] = 1
         st.session_state["rule_catalog_query"] = query
     pages = max(1, math.ceil(len(rules) / PAGE_SIZE))
-    if st.session_state.get("rule_catalog_page", 1) > pages:
+    if not 1 <= st.session_state.get("rule_catalog_page", 1) <= pages:
         st.session_state["rule_catalog_page"] = 1
-    page = st.number_input("Strona katalogu", min_value=1, max_value=pages,
-                           step=1, key="rule_catalog_page")
-    st.caption(f"Znalezione reguły: {len(rules)} · Strona {page} z {pages}")
+    page = st.session_state.setdefault("rule_catalog_page", 1)
+    render_pagination(page, pages, len(rules), "Znalezione reguły", "rule_catalog_page", "rule_catalog")
     if not rules:
         st.info("Brak reguł pasujących do wyszukiwania.")
         return
@@ -41,3 +41,4 @@ def render_rule_catalog() -> None:
             identifier.text(rule.rule_id)
             name.markdown(f"**{rule.name}**")
             description.text(rule.description)
+    render_pagination(page, pages, len(rules), "Znalezione reguły", "rule_catalog_page", "rule_catalog", "_bottom")

@@ -36,6 +36,12 @@ class AnalyzeRequest(AnalysisSourceOptions):
     model_id: str = Field(default="auto", min_length=1, max_length=100)
 
 
+class MixedAnalyzeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    logs: list[LogLine] = Field(min_length=1, max_length=MAX_LOG_LINES)
+
+
 class ModelCatalogItem(BaseModel):
     model_id: str
     title: str
@@ -158,6 +164,7 @@ class NormalizedEvent(BaseModel):
     target_ip: str | None = None
     other_ips: list[str] = Field(default_factory=list)
     decision_source: Literal["rules", "model", "unscored"] | None = None
+    decision_model_id: str | None = None
 
 
 class EventGroup(BaseModel):
@@ -204,6 +211,21 @@ class Finding(BaseModel):
 
 class FindingHistory(BaseModel):
     findings: list[Finding]
+    total: int
+    limit: int
+    offset: int
+
+
+class FindingAnalysisGroup(BaseModel):
+    analysis_id: str
+    created_at: datetime | None
+    findings: list[Finding]
+    continued_from_previous: bool = False
+    continues_on_next: bool = False
+
+
+class GroupedFindingHistory(BaseModel):
+    groups: list[FindingAnalysisGroup]
     total: int
     limit: int
     offset: int

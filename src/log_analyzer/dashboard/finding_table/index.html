@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: sans-serif; font-size: 14px; }
+    table.findings { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    .findings > thead th, .finding-row td { border: 1px solid var(--border); padding: 8px; text-align: left; overflow-wrap: anywhere; }
+    th { background: var(--header); font-weight: 600; }
+    th button { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: left; width: 100%; }
+    button:focus-visible, .finding-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .finding-row { cursor: pointer; }
+    .finding-row:hover, .finding-row:focus-visible, .finding-row[aria-expanded="true"] { background: var(--header); }
+    .analysis-cell { vertical-align: top; cursor: default; }
+    .analysis-cell strong, .analysis-cell span { display: block; margin-bottom: 6px; }
+    .analysis-cell span { font-size: 12px; }
+    .detail-row > td { padding: 0; border: 0; }
+    .drawer { height: 0; overflow: hidden; transition: height 360ms ease-out; }
+    .drawer-content { padding: 16px; border: 1px solid var(--border); overflow-wrap: anywhere; }
+    .drawer-content h3, .drawer-content h4 { margin: 0 0 12px; }
+    .drawer-content p { margin: 8px 0; white-space: pre-wrap; }
+    .drawer-content .caption { opacity: .8; font-size: 13px; }
+    .drawer-content .warning, .drawer-content .error, .drawer-content .success { padding: 10px; border-left: 4px solid; margin: 10px 0; }
+    .warning { border-color: #e4a300 !important; }
+    .error { border-color: #db3737 !important; }
+    .success { border-color: #27ae60 !important; }
+    .drawer-content details { margin: 10px 0; }
+    .drawer-content summary { cursor: pointer; }
+    .drawer-content pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--header); padding: 12px; }
+    .event-table { border-collapse: collapse; width: 100%; margin: 10px 0; table-layout: fixed; }
+    .event-table th, .event-table td { border: 1px solid var(--border); text-align: left; padding: 6px; overflow-wrap: anywhere; }
+    .drawer-content button { background: var(--header); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 7px 12px; margin: 6px 6px 6px 0; cursor: pointer; font: inherit; }
+    .drawer-content button:disabled { opacity: .6; cursor: default; }
+    @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } }
+  </style>
+</head>
+<body>
+  <table class="findings" aria-label="Wykrycia i anomalie">
+    <colgroup>
+      <col style="width: 18%"><col style="width: 9%"><col style="width: 15%"><col style="width: 6%">
+      <col style="width: 9%"><col style="width: 6%"><col style="width: 14%"><col style="width: 9%"><col style="width: 14%">
+    </colgroup>
+    <thead></thead>
+    <tbody></tbody>
+  </table>
+  <script>
+    const send = (type, extra = {}) => window.parent.postMessage(
+      {isStreamlitMessage: true, type, ...extra}, "*"
+    );
+    const table = document.querySelector(".findings");
+    const resize = () => send("streamlit:setFrameHeight", {height: Math.ceil(table.getBoundingClientRect().height)});
+    const columns = [
+      ["Data i godzina + ID analizy", "analysis"], ["Priorytet", "priority"], ["Wskazanie", "title"], ["Nr loga", "source_lines"], ["Węzeł", "node"],
+      ["Zdarzenia", "event_count"], ["Reguły", "rules"], ["Źródło", "source"], ["Ocena ML", "score"]
+    ];
+    let sequence = 0;
+    let rowSignature = null;
+    let currentExpanded = null;
+    let rows = new Map();
+    let scrollLock = 0;
+    let contentObservers = [];
+    const emit = value => send("streamlit:setComponentValue", {value: {...value, sequence: ++sequence}, dataType: "json"});
+    const element = (tag, text, className) => {
+      const el = document.createElement(tag);
+      if (text !== null && text !== undefined) el.textContent = text;
+      if (className) el.className = className;
+      return el;
+    };
+    const setExpanded = (id, expanded) => {
+      const item = rows.get(id);
+      if (!item) return;
+      item.row.setAttribute("aria-expanded", String(expanded));
+      item.drawer.inert = !expanded;
+      item.drawer.style.height = expanded ? `${item.content.scrollHeight}px` : "0px";
+    };
+    const keepRowVisible = (row, closingDrawer) => {
+      const frame = window.frameElement;
+      const scroller = frame?.closest("main");
+      if (!scroller) return;
+      const lock = ++scrollLock;
+      const top = frame.getBoundingClientRect().top + row.getBoundingClientRect().top;
+      let expectedScroll = scroller.scrollTop;
+      const start = performance.now();
+      const adjust = () => {
+        if (lock !== scrollLock || !frame.isConnected || Math.abs(scroller.scrollTop - expectedScroll) > 2) return;
+        const newTop = frame.getBoundingClientRect().top + row.getBoundingClientRect().top;
+        scroller.scrollTop += newTop - top;
+        expectedScroll = scroller.scrollTop;
+        if (closingDrawer.getBoundingClientRect().height > 0.5 && performance.now() - start < 600) {
+          setTimeout(adjust, 16);
+        }
+      };
+      setTimeout(adjust, 0);
+    };
+    const showDetails = (item, details) => {
+      const signature = JSON.stringify(details);
+      if (item.signature === signature) return;
+      item.signature = signature;
+      const content = item.content;
+      content.replaceChildren();
+      if (!details) {
+        content.append(element("p", "Wczytywanie szczegółów…"));
+      } else if (details.error) {
+        content.append(element("p", details.error, "error"));
+      } else {
+        content.append(element("h3", details.title), element("p", `Priorytet: ${details.priority}`), element("p", details.reason));
+        if (details.provisional) content.append(element("p", "Priorytet jest wstępny. Reguły i progi wymagają walidacji; wskazanie nie potwierdza incydentu.", "warning"));
+        for (const rule of details.rules) {
+          const box = element("details");
+          const summary = element("summary", rule.name);
+          summary.title = rule.description;
+          box.append(summary, element("p", rule.description), element("p", `${rule.rule_id} · ${rule.version}`, "caption"));
+          content.append(box);
+        }
+        content.append(element("p", details.version, "caption"), element("p", details.score, "caption"));
+        if (details.warning) content.append(element("p", details.warning, "warning"));
+        if (details.time) content.append(element("p", details.time), element("p", details.time_basis, "caption"));
+        for (const field of details.fields) content.append(element("p", field));
+        content.append(element("h4", `Zdarzenia źródłowe (${details.events.length})`));
+        const eventTable = element("table", null, "event-table");
+        const header = eventTable.createTHead().insertRow();
+        for (const label of ["Nr wpisu", "Czas", "Poziom", "Operacja", "Komunikat"]) header.append(element("th", label));
+        const body = eventTable.createTBody();
+        content.append(eventTable);
+        const pages = Math.ceil(details.events.length / 50);
+        let page = 0;
+        const pager = element("div");
+        const previous = element("button", "← Poprzednie zdarzenia");
+        const next = element("button", "Następne zdarzenia →");
+        const status = element("span");
+        previous.type = next.type = "button";
+        const renderEvents = () => {
+          body.replaceChildren();
+          for (const event of details.events.slice(page * 50, (page + 1) * 50)) {
+            const row = body.insertRow();
+            for (const value of [event.line, event.time, event.level, event.operation, event.message]) row.append(element("td", value ?? "—"));
+          }
+          status.textContent = `Strona ${page + 1} z ${pages}`;
+          previous.disabled = page === 0;
+          next.disabled = page >= pages - 1;
+        };
+        previous.addEventListener("click", () => { page--; renderEvents(); });
+        next.addEventListener("click", () => { page++; renderEvents(); });
+        if (pages > 1) {
+          pager.append(previous, status, next);
+          content.append(pager);
+        }
+        renderEvents();
+        const logs = element("details");
+        logs.append(element("summary", "Oryginalne logi"), element("pre", details.raw));
+        if (details.events.length > 100) logs.append(element("p", `Podgląd pierwszych 100 z ${details.events.length} wpisów. Pełne źródła są dostępne do pobrania.`, "caption"));
+        content.append(logs);
+        const download = element("button", "Pobierz źródła JSON");
+        download.type = "button";
+        download.addEventListener("click", () => {
+          const url = URL.createObjectURL(new Blob([details.download], {type: "application/json"}));
+          const link = element("a");
+          link.href = url;
+          link.download = `zrodla-${details.id}.json`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        });
+        content.append(download);
+        if (details.report_error) content.append(element("p", details.report_error, "error"));
+        const generate = element("button", "Generuj raport wykrycia");
+        generate.type = "button";
+        generate.disabled = Boolean(details.report_id);
+        generate.addEventListener("click", () => {
+          generate.disabled = true;
+          generate.textContent = "Trwa generowanie i zapisywanie raportu…";
+          emit({action: "generate", id: details.id});
+        });
+        content.append(generate);
+        if (details.report_id) {
+          content.append(element("p", "Raport zapisano w historii.", "success"));
+          const open = element("button", "Otwórz raport");
+          open.type = "button";
+          open.addEventListener("click", () => emit({action: "open_report", id: details.id}));
+          content.append(open);
+        }
+      }
+      if (item.row.getAttribute("aria-expanded") === "true") item.drawer.style.height = `${content.scrollHeight}px`;
+    };
+    window.addEventListener("message", event => {
+      if (event.source !== window.parent || event.data?.type !== "streamlit:render") return;
+      const {rows: data, expanded_id, sort_by, sort_order, details} = event.data.args;
+      const theme = event.data.theme || {};
+      document.body.style.color = theme.textColor || "#262730";
+      document.body.style.backgroundColor = theme.backgroundColor || "#ffffff";
+      document.documentElement.style.setProperty("--border", theme.borderColor || "#80808080");
+      document.documentElement.style.setProperty("--header", theme.secondaryBackgroundColor || "#f0f2f6");
+      document.documentElement.style.setProperty("--primary", theme.primaryColor || "#ff4b4b");
+      const signature = JSON.stringify([data, sort_by, sort_order]);
+      if (signature !== rowSignature) {
+        rowSignature = signature;
+        contentObservers.forEach(observer => observer.disconnect());
+        contentObservers = [];
+        rows = new Map();
+        const head = document.querySelector("thead");
+        const body = document.querySelector("tbody");
+        head.replaceChildren();
+        body.replaceChildren();
+        const header = head.insertRow();
+        columns.forEach(([name, field]) => {
+          const cell = element("th");
+          cell.scope = "col";
+          if (sort_by === field) cell.setAttribute("aria-sort", sort_order === "asc" ? "ascending" : "descending");
+          const button = element("button", name + (sort_by === field ? (sort_order === "asc" ? " ▲" : " ▼") : " ↕"));
+          button.type = "button";
+          button.setAttribute("aria-label", `Sortuj według: ${name}`);
+          button.addEventListener("click", () => emit({sort_by: field}));
+          cell.append(button);
+          header.append(cell);
+        });
+        data.forEach((item, index) => {
+          const row = body.insertRow();
+          row.className = "finding-row";
+          row.tabIndex = 0;
+          row.setAttribute("aria-expanded", "false");
+          row.setAttribute("aria-label", `${item.values[1]} — kliknij, aby rozwinąć lub zwinąć`);
+          if (index === 0 || data[index - 1].analysis.id !== item.analysis.id) {
+            let count = 1;
+            while (index + count < data.length && data[index + count].analysis.id === item.analysis.id) count++;
+            const analysis = element("td", null, "analysis-cell");
+            analysis.rowSpan = count * 2;
+            analysis.append(element("strong", item.analysis.created), element("span", item.analysis.id));
+            if (item.analysis.continued_from_previous) analysis.append(element("span", "Kontynuacja z poprzedniej strony"));
+            if (item.analysis.continues_on_next) analysis.append(element("span", "Ciąg dalszy na następnej stronie"));
+            analysis.addEventListener("click", event => event.stopPropagation());
+            row.append(analysis);
+          }
+          item.values.forEach(value => row.append(element("td", value)));
+          const detailRow = body.insertRow();
+          detailRow.className = "detail-row";
+          const cell = detailRow.insertCell();
+          cell.colSpan = columns.length - 1;
+          const drawer = element("div", null, "drawer");
+          const content = element("div", null, "drawer-content");
+          content.setAttribute("aria-live", "polite");
+          drawer.inert = true;
+          drawer.append(content);
+          cell.append(drawer);
+          const entry = {row, drawer, content, signature: null};
+          rows.set(item.id, entry);
+          showDetails(entry, null);
+          const observer = new ResizeObserver(() => {
+            if (row.getAttribute("aria-expanded") === "true") drawer.style.height = `${content.scrollHeight}px`;
+          });
+          observer.observe(content);
+          contentObservers.push(observer);
+          const select = () => {
+            const expanded = currentExpanded !== item.id;
+            const previous = rows.get(currentExpanded);
+            ++scrollLock;
+            if (expanded && previous && (previous.row.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+              keepRowVisible(row, previous.drawer);
+            }
+            if (currentExpanded) setExpanded(currentExpanded, false);
+            currentExpanded = expanded ? item.id : null;
+            if (expanded) setExpanded(item.id, true);
+            emit({action: "select", id: item.id, expanded});
+          };
+          row.addEventListener("click", select);
+          row.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              select();
+            }
+          });
+        });
+        currentExpanded = null;
+      }
+      if (expanded_id && rows.has(expanded_id)) {
+        showDetails(rows.get(expanded_id), details);
+      }
+      if (currentExpanded !== expanded_id) {
+        if (currentExpanded) setExpanded(currentExpanded, false);
+        currentExpanded = rows.has(expanded_id) ? expanded_id : null;
+        if (currentExpanded) setExpanded(currentExpanded, true);
+      }
+      requestAnimationFrame(resize);
+    });
+    new ResizeObserver(resize).observe(table);
+    send("streamlit:componentReady", {apiVersion: 1});
+  </script>
+</body>
+</html>

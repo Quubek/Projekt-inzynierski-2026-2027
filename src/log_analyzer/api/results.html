@@ -143,10 +143,10 @@ function csvCell(value) {
 }
 function eventsCsv() {
   const header = ['source_line', 'timestamp', 'timestamp_local', 'host', 'log_level', 'component', 'event_type',
-    'source_ip', 'destination_ip', 'block_ids', 'decision_source', 'raw'];
+    'source_ip', 'destination_ip', 'block_ids', 'decision_source', 'decision_model_id', 'raw'];
   const rows = result.events.map(event => [event.source_line, event.timestamp, event.timestamp_local, event.host,
     event.log_level, event.component, event.event_type, event.source_ip, event.destination_ip,
-    (event.block_ids || []).join(' '), event.decision_source, event.raw]);
+    (event.block_ids || []).join(' '), event.decision_source, event.decision_model_id, event.raw]);
   return '\ufeff' + [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
 }
 function addresses(event) {
@@ -168,6 +168,7 @@ function renderEvents() {
     {label: 'Komponent', get: event => event.component},
     {label: 'Operacja', get: event => event.event_type},
     {label: 'Źródło oceny', get: event => decisionSources[event.decision_source] || 'Nie zapisano'},
+    {label: 'Model wpisu', get: event => event.decision_model_id},
     {label: 'Adresy', get: addresses},
     {label: 'Log', get: event => event.raw, className: 'log'},
   ], matching.slice(0, MAX_ROWS), 'Brak wpisów spełniających filtry.');
@@ -202,7 +203,7 @@ function render() {
     box.append(strong, caption);
     return box;
   }));
-  const mlStatus = {completed: 'Model zakończył ocenę.', partial: 'Model ocenił tylko część elementów.', not_configured: 'Predykcja ML nie została wykonana.', not_run: 'Modelu nie uruchomiono: wpisy wskazały reguły.'}[result.detection_status] || result.detection_status;
+  const mlStatus = {completed: 'Ocena modeli zakończona.', partial: 'Modele oceniły tylko część elementów.', not_configured: 'Predykcja ML nie została wykonana.', not_run: 'Modelu nie uruchomiono: wpisy wskazały reguły.'}[result.detection_status] || result.detection_status;
   const rules = {completed: 'Reguły sprawdzone.', unsupported: 'Reguły nie dotyczą tego formatu.', not_run: 'Reguły nie były uruchamiane.'}[result.rules_status] || result.rules_status;
   byId('completion').textContent = `${mlStatus} ${rules} Wynik nie rozstrzyga, czy doszło do awarii lub ataku. Priorytety ML są orientacyjne.`
     + (result.selected_model_id ? ` Wybrany model: ${result.selected_model_title || result.selected_model_id} (${result.selected_model_id}).` : '')

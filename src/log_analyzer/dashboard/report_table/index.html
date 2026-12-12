@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px sans-serif; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    input, .toolbar button { font: inherit; color: inherit; background: var(--header); border: 1px solid var(--border); border-radius: 6px; padding: 7px; }
+    .toolbar button { cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; overflow-wrap: anywhere; }
+    th { background: var(--header); }
+    th button { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; font-weight: 600; padding: 0; text-align: left; width: 100%; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover, tbody tr:focus-visible { background: var(--header); }
+    .summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    button:focus-visible, input:focus-visible, tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .message { margin: 8px 0; }
+    :fullscreen { overflow: auto; background: var(--background); }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <input type="search" aria-label="Szukaj na tej stronie tabeli" placeholder="Szukaj na tej stronie">
+    <button type="button" id="download">Pobierz CSV</button>
+    <button type="button" id="fullscreen" hidden>Pełny ekran</button>
+  </div>
+  <p class="message" role="status" hidden></p>
+  <table aria-label="Historia raportów">
+    <colgroup>
+      <col style="width: 18%"><col style="width: 18%"><col style="width: 10%">
+      <col style="width: 42%"><col style="width: 12%">
+    </colgroup>
+    <thead></thead>
+    <tbody></tbody>
+  </table>
+  <script>
+    const send = (type, extra = {}) => window.parent.postMessage(
+      {isStreamlitMessage: true, type, ...extra}, "*"
+    );
+    const headers = ["Utworzono (UTC)", "Host", "Zdarzenia", "Podsumowanie", "ID"];
+    const table = document.querySelector("table");
+    const search = document.querySelector("input");
+    const message = document.querySelector(".message");
+    let rows = [];
+    let visibleRows = [];
+    let sortColumn = null;
+    let ascending = true;
+    const resize = () => send("streamlit:setFrameHeight", {height: Math.ceil(document.body.scrollHeight)});
+    const text = value => value == null ? "" : String(value);
+    const showMessage = value => {
+      message.textContent = value;
+      message.hidden = !value;
+    };
+    const render = () => {
+      const query = search.value.toLocaleLowerCase("pl");
+      visibleRows = rows.filter(row => row.values.some(value => text(value).toLocaleLowerCase("pl").includes(query)));
+      if (sortColumn !== null) {
+        visibleRows.sort((a, b) => {
+          const x = sortColumn === 0 ? a.timestamp : a.values[sortColumn];
+          const y = sortColumn === 0 ? b.timestamp : b.values[sortColumn];
+          if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+          const result = typeof x === "number" && typeof y === "number"
+            ? x - y : text(x).localeCompare(text(y), "pl", {numeric: true});
+          return ascending ? result : -result;
+        });
+      }
+      const head = table.tHead;
+      const body = table.tBodies[0];
+      head.replaceChildren();
+      body.replaceChildren();
+      const header = head.insertRow();
+      headers.forEach((name, index) => {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        if (sortColumn === index) cell.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = name + (sortColumn === index ? (ascending ? " ▲" : " ▼") : " ↕");
+        button.setAttribute("aria-label", `Sortuj według: ${name}`);
+        button.addEventListener("click", () => {
+          ascending = sortColumn === index ? !ascending : true;
+          sortColumn = index;
+          render();
+        });
+        cell.append(button);
+        header.append(cell);
+      });
+      visibleRows.forEach(item => {
+        const row = body.insertRow();
+        row.tabIndex = 0;
+        row.setAttribute("aria-label", `Otwórz raport ${item.id}`);
+        item.values.forEach((value, index) => {
+          const cell = row.insertCell();
+          const valueText = value == null ? "—" : text(value);
+          if (index === 3) {
+            const summary = document.createElement("div");
+            summary.className = "summary";
+            summary.textContent = valueText;
+            summary.title = valueText;
+            cell.append(summary);
+          } else {
+            cell.textContent = valueText;
+          }
+        });
+        const open = () => send("streamlit:setComponentValue", {value: item.id, dataType: "json"});
+        row.addEventListener("click", open);
+        row.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            open();
+          }
+        });
+      });
+      showMessage(visibleRows.length ? "" : "Brak raportów pasujących do wyszukiwania na tej stronie.");
+      resize();
+    };
+    search.addEventListener("input", render);
+    document.querySelector("#download").addEventListener("click", () => {
+      const csvCell = value => {
+        let valueText = text(value);
+        if (/^[\s]*[=+\-@]/.test(valueText)) valueText = "'" + valueText;
+        return `"${valueText.replaceAll('"', '""')}"`;
+      };
+      const csv = [headers, ...visibleRows.map(row => row.values)].map(row => row.map(csvCell).join(",")).join("\r\n");
+      const url = URL.createObjectURL(new Blob(["\ufeff", csv], {type: "text/csv;charset=utf-8"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "raporty.csv";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    });
+    const fullscreen = document.querySelector("#fullscreen");
+    fullscreen.hidden = !document.fullscreenEnabled;
+    fullscreen.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch (error) {
+        showMessage("Nie można włączyć pełnego ekranu w tej przeglądarce.");
+      }
+    });
+    window.addEventListener("message", event => {
+      if (event.source !== window.parent || event.data?.type !== "streamlit:render") return;
+      const theme = event.data.theme || {};
+      document.body.style.color = theme.textColor || "#262730";
+      document.documentElement.style.setProperty("--background", theme.backgroundColor || "#ffffff");
+      document.documentElement.style.setProperty("--border", theme.borderColor || "#80808080");
+      document.documentElement.style.setProperty("--header", theme.secondaryBackgroundColor || "#f0f2f6");
+      document.documentElement.style.setProperty("--primary", theme.primaryColor || "#ff4b4b");
+      document.body.style.backgroundColor = "var(--background)";
+      rows = event.data.args.rows;
+      render();
+    });
+    new ResizeObserver(resize).observe(document.body);
+    send("streamlit:componentReady", {apiVersion: 1});
+  </script>
+</body>
+</html>

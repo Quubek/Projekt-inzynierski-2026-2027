@@ -81,7 +81,6 @@ def _show_model_metrics(model: dict) -> None:
 
 
 def render_model_catalog() -> None:
-    st.divider()
     st.subheader("Modele dostępne w projekcie")
     st.caption("Katalog modeli z wymaganym formatem wejścia i zapisanymi metrykami treningowymi.")
     try:
@@ -95,19 +94,7 @@ def render_model_catalog() -> None:
         st.error("API nie znalazło artefaktów w katalogu models/.")
         return
     st.caption(f"Liczba dostępnych modeli: {len(available)}.")
-    rows = []
     for model in available:
-        metrics = model.metrics or {}
-        rows.append({
-            "Model": model.title, "Zbiór": model.dataset, "Zadanie": model.task,
-            "Wejście": model.input_type,
-            "Uczenie": "nienadzorowane" if model.training_type == "unsupervised" else "nadzorowane",
-            "Precision": _metric_text(metrics, "precision"), "Recall": _metric_text(metrics, "recall"),
-            "F1": _metric_text(metrics, "f1"),
-        })
-    st.dataframe(rows, hide_index=True, width="stretch")
-    with st.expander("Opis modeli i ograniczenia"):
-        for model in available:
-            st.markdown(f"**{model.title}** · `{model.model_id}` · {model.dataset}")
-            st.caption(f"{model.note} Wejście: {model.input_type}.")
-            _show_model_metrics(model.model_dump())
+        st.markdown(f"**{model.title}** · `{model.model_id}` · {model.dataset}")
+        st.caption(f"{model.note} Wejście: {model.input_type}.")
+        _show_model_metrics(model.model_dump())

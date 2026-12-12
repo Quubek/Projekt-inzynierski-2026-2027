@@ -1,6 +1,5 @@
 """Panel projektu z osobnymi widokami historii i szczegółów raportu."""
 
-import hashlib
 import json
 import math
 import os
@@ -16,8 +15,9 @@ from log_analyzer.dashboard.evaluation import render_evaluation
 from log_analyzer.dashboard.findings import render_finding_page, render_findings
 from log_analyzer.dashboard.rule_help import render_finding_rules, render_rule_legend
 from log_analyzer.dashboard.rule_catalog import render_rule_catalog
+from log_analyzer.dashboard.report_table import render_report_table
 from log_analyzer.detection.catalog import finding_title
-from log_analyzer.dashboard.navigation import VIEWS, navigate, render_navigation
+from log_analyzer.dashboard.navigation import VIEWS, navigate, render_navigation, render_pagination
 from log_analyzer.dashboard.presentation import report_host
 
 
@@ -48,26 +48,25 @@ def render_filters(hosts: list[str]) -> dict:
     for key, default in FILTER_DEFAULTS.items():
         if key not in st.session_state:
             st.session_state[key] = saved.get(key, default)
-    with st.expander("Filtry raportów", expanded=any(saved.get(key) != value for key, value in FILTER_DEFAULTS.items())):
-        st.caption("Daty dotyczą utworzenia raportu, w strefie UTC.")
-        search, host_filter, start, end = st.columns([2, 2, 1, 1])
-        query = search.text_input(
-            "Identyfikator raportu", placeholder="Wpisz całe ID lub fragment",
-            max_chars=64, key="filter_id",
-        ).strip()
-        choices = [("all", ""), ("unknown", ""), *[("host", host) for host in hosts]]
-        if st.session_state.get("filter_host") not in choices:
-            st.session_state.pop("filter_host", None)
-        selected = host_filter.selectbox(
-            "Host", options=choices, key="filter_host",
-            format_func=lambda item: (
-                "Wszystkie hosty" if item[0] == "all" else
-                "Brak danych o hoście" if item[0] == "unknown" else item[1]
-            ),
-        )
-        date_from = start.date_input("Utworzono od", value=None, key="filter_from", format="DD.MM.YYYY")
-        date_to = end.date_input("Utworzono do", value=None, key="filter_to", format="DD.MM.YYYY")
-        st.button("Wyczyść filtry", key="clear_filters", on_click=reset_filters)
+    st.caption("Daty dotyczą utworzenia raportu, w strefie UTC.")
+    search, host_filter, start, end = st.columns([2, 2, 1, 1])
+    query = search.text_input(
+        "Identyfikator raportu", placeholder="Wpisz całe ID lub fragment",
+        max_chars=64, key="filter_id",
+    ).strip()
+    choices = [("all", ""), ("unknown", ""), *[("host", host) for host in hosts]]
+    if st.session_state.get("filter_host") not in choices:
+        st.session_state.pop("filter_host", None)
+    selected = host_filter.selectbox(
+        "Host", options=choices, key="filter_host",
+        format_func=lambda item: (
+            "Wszystkie hosty" if item[0] == "all" else
+            "Brak danych o hoście" if item[0] == "unknown" else item[1]
+        ),
+    )
+    date_from = start.date_input("Utworzono od", value=None, key="filter_from", format="DD.MM.YYYY")
+    date_to = end.date_input("Utworzono do", value=None, key="filter_to", format="DD.MM.YYYY")
+    st.button("Wyczyść filtry", key="clear_filters", on_click=reset_filters)
 
     # Wartości niezwiązane z widgetami pozostają po zmianie widoku.
     st.session_state["saved_history_filters"] = {
@@ -256,13 +255,8 @@ def render_history() -> None:
                 st.session_state["history_page"] = st.session_state.get("saved_history_page", 1)
             if st.session_state.get("history_page", 1) > pages:
                 st.session_state["history_page"] = 1
-            table_title, pagination = st.columns([3, 1], vertical_alignment="bottom")
-            table_title.caption(
-                f"Znaleziono raportów: {history.total} · Znane hosty: {history.known_host_count}"
-            )
-            page = pagination.number_input(
-                "Strona", min_value=1, max_value=pages, step=1, key="history_page",
-            )
+            st.caption(f"Znane hosty: {history.known_host_count}")
+            page = st.session_state["history_page"]
             st.session_state["saved_history_page"] = page
             offset = (page - 1) * 25
             if offset:
@@ -271,39 +265,19 @@ def render_history() -> None:
                 st.info("Lista raportów zmieniła się. Odśwież historię.")
                 return
 
+            render_pagination(page, pages, history.total, "Znalezione raporty", "history_page", "history")
             st.caption(
                 f"Wyświetlono {offset + 1}–{offset + len(history.reports)} "
-                f"z {history.total}. Zaznacz wiersz i kliknij „Otwórz raport”."
+                f"z {history.total}. Kliknij wiersz, aby otworzyć raport."
             )
             rows = [{
-                "Utworzono (UTC)": format_time(item.created_at),
-                "Host": report_host(item),
-                "Zdarzenia": item.liczba_zdarzen,
-                "Podsumowanie": item.podsumowanie or "Brak podsumowania",
-                "ID": str(item.report_id)[:8],
+                "id": str(item.report_id),
+                "values": [format_time(item.created_at), report_host(item), item.liczba_zdarzen,
+                           item.podsumowanie or "Brak podsumowania", str(item.report_id)[:8]],
+                "timestamp": item.created_at.timestamp(),
             } for item in history.reports]
-            ids = ":".join(str(item.report_id) for item in history.reports)
-            table_key = hashlib.sha256(f"{fingerprint}:{page}:{ids}".encode()).hexdigest()[:16]
-            table = st.dataframe(
-                rows, hide_index=True, width="stretch", on_select="rerun",
-                selection_mode="single-row", key=f"reports_{table_key}",
-                column_config={
-                    "Zdarzenia": st.column_config.NumberColumn(format="%d", width="small"),
-                    "Podsumowanie": st.column_config.TextColumn(width="large"),
-                    "ID": st.column_config.TextColumn(width="small"),
-                },
-            )
-            selected_rows = table.selection.rows
-            index = selected_rows[0] if selected_rows else None
-            selected_id = (
-                str(history.reports[index].report_id)
-                if index is not None and index < len(history.reports) else None
-            )
-            st.button(
-                "Otwórz raport", key="open_report", type="primary",
-                disabled=selected_id is None, on_click=navigate,
-                args=("report", selected_id, "history"),
-            )
+            render_report_table(rows)
+            render_pagination(page, pages, history.total, "Znalezione raporty", "history_page", "history", "_bottom")
     except ReportsApiError as error:
         st.error(str(error))
         st.caption("Użyj przycisku „Odśwież” po przywróceniu połączenia z API.")

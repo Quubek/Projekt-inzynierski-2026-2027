@@ -49,6 +49,33 @@ Pozostałe artefakty są dostępne przez katalog `GET /api/v1/models` i endpoint
 `POST /api/v1/model-predictions`, wywoływany z tego samego formularza analizy.
 `POST /api/v1/models/detect` sugeruje model na podstawie próbki; dashboard
 informuje o wyborze i wymaga potwierdzenia przed analizą.
+
+Niedostępny w formularzu tryb mieszany pozostaje dostępny bezpośrednio przez
+`POST /api/v1/analyze/mixed` (`{"logs": ["..."]}`) oraz import
+`POST /api/v1/analyze/file?source=mixed`. Rozpoznaje format osobno dla każdego wiersza, sprawdza reguły
+tekstowe i wysyła tylko niewskazane wpisy do dostępnych modeli liniowych.
+Wpisy nierozpoznane, dla których brakuje modelu lub cech, pozostają nieocenione;
+przyczyna i numer oryginalnego wiersza znajdują się w `unscored_items`.
+`decision_model_id` wskazuje model rzeczywiście oceniający wpis. Nieznany
+format nie oznacza poprawnego logu. Rozpoznanie jest heurystyczne i nie
+gwarantuje zgodności z treningiem ani wykrycia anomalii. Wyniki różnych modeli
+nie są porównywalnymi prawdopodobieństwami.
+
+Tryb mieszany obsługuje wybrane wzorce nagłówków m.in. SSH, Apache, Windows,
+Android, Linux, BGL, Thunderbird, OpenStack i Spark. Dla Androida wybór v1 jest
+przybliżony; model Thunderbird jest eksperymentalny. Wpisy bez jednoznacznego
+formatu nie są zgadywane. HDFS i Hadoop wymagają kontekstu bloku/aplikacji:
+ich wpisy mogą zostać wskazane przez reguły tekstowe, ale nie są przekazywane
+do modeli grupowych w tym trybie. Nie są też wykonywane czasowe reguły korelacji
+SSH ani parserowe reguły HDFS; do pełnej analizy użyj dedykowanego formatu.
+Strefa, rok i deklaracja kompletności nie są w tym trybie stosowane.
+
+Dla JSONL każdy wiersz obiektu jest osobnym wpisem. Jeśli zawiera niepuste,
+jednowierszowe pole tekstowe `full_log`, tylko jego treść trafia do reguł i
+modeli, a oryginalny JSON pozostaje wynikiem źródłowym. JSON bez takiego pola
+pozostaje nieoceniony; metadane alertu, w tym reguły Wazuh, nie są interpretowane.
+Nie jest to kompletna integracja z Wazuh ani walidacja jakości na jego danych.
+
 Analiza surowych linii sprawdza niezależne od ML reguły `APACHE-001/002`
 (poziomy emerg/alert/crit i określony błąd klucza TLS), `WIN-001/002`
 (wybrane problemy z dyskiem i uruchomieniem usługi), `ANDROID-001`
@@ -197,26 +224,24 @@ docker compose up --build api dashboard
 API ma ustawiony adres Ollamy `http://host.docker.internal:11434`.
 Lokalnie domyślny adres to `http://localhost:11434`; można go zmienić przez `OLLAMA_URL`.
 
-## Wyniki HD w dashboardzie
+## Wyniki eksperymentów w API
 
-API odczytuje najnowszy plik `reports/training_metrics_*.json`, plik
+Endpoint `GET /api/v1/evaluation` odczytuje najnowszy plik `reports/training_metrics_*.json`, plik
 `runtime/evaluation/results.json` albo plik wskazany przez `EVALUATION_RESULTS_PATH`.
 Macierz pomyłek ma kolejność klas `[0, 1]`: 0 — normalne, 1 — anomalie;
 wiersze oznaczają klasy rzeczywiste, kolumny przewidziane.
-Dashboard pokazuje Precision, Recall, F1, Accuracy, ROC AUC i AP, jeśli są
-dostępne, oraz metryki klas wyliczone z macierzy. Główny zestaw dotyczy klasy 1.
+Główny zestaw metryk dotyczy klasy 1.
 Pole `data_source` pliku wyników (`synthetic` albo `loghub`) wskazuje pochodzenie
-danych; brak wartości daje `unknown`, widoczne jako ostrzeżenie. Etykieta nie jest
+danych; brak wartości daje `unknown`. Etykieta nie jest
 automatycznie weryfikowana — opisuje ją autor eksperymentu. Trening modeli opisuje
 [trening-modelu/README.md](../trening-modelu/README.md).
 
-Dashboard odczytuje zapisane wyniki, nie uruchamia treningu ani oceny.
+API odczytuje zapisane wyniki, nie uruchamia treningu ani oceny.
 W Compose katalog `reports/` jest montowany do API. Można też wskazać konkretny
 plik przez `EVALUATION_RESULTS_PATH`.
 
 Obsługiwany jest płaski JSON eksportowany przez trening Colaba oraz format
-zbiorczy z polem `experiments`. W wynikach Colaba dashboard pokazuje wyłącznie
-metryki testowe dostępne w pliku. Porównuj modele oceniane na tym samym podziale.
+zbiorczy z polem `experiments`. Porównuj modele oceniane na tym samym podziale.
 
 ## Katalog dostępnych modeli
 
