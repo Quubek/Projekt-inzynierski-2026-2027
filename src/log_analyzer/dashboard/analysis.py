@@ -452,7 +452,7 @@ def render_analysis() -> None:
                 with api_client.ReportsApi(api_url) as api:
                     if pending_analysis["kind"] == "analysis":
                         request = AnalyzeRequest.model_validate(pending_analysis["request"])
-                        with working_message("Najpierw sprawdzam reguły, a potem model ocenia nieobjęte nimi wpisy…"):
+                        with working_message("Sprawdzam reguły i oceniam dostępne wpisy modelem…"):
                             result = api.analyze(request)
                     else:
                         request = ModelPredictionRequest.model_validate(pending_analysis["request"])

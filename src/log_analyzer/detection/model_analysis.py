@@ -5,11 +5,10 @@ from typing import Literal
 import re
 
 from log_analyzer.contracts import AnalysisResponse, EventGroup, Finding, ModelPredictionResponse, NormalizedEvent
-from log_analyzer.detection.catalog import RULES_VERSION, rule_definition
+from log_analyzer.detection.text_rules import evaluate_text_rules
 
 
 _ANOMALY_LABELS = {"anomaly", "alert", "failure"}
-_ERROR_HINT = re.compile(r"\b(?:error|fatal|exception|fail|failed|failure|critical|denied)\b", re.I)
 _SOURCE_HEADERS = {
     "windows": re.compile(r"^(?P<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),"),
     "android v1": re.compile(r"^(?P<time>\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+"),
@@ -92,25 +91,14 @@ def build_model_analysis(source: str, logs: list[str], prediction: ModelPredicti
                          **({"score": str(round(item.score, 6))} if item.score is not None else {})},
             ))
 
-    hinted_events = [event for event in events if _ERROR_HINT.search(event.raw)] if inspect_messages else []
-    if hinted_events:
-        findings.append(Finding(
-            finding_id=str(uuid5(NAMESPACE_URL, f"{analysis_id}:LOG-001")),
-            analysis_id=analysis_id, rule_ids=["LOG-001"],
-            title="Wstępny sygnał tekstowy do sprawdzenia",
-            reason=(f"W {len(hinted_events)} wpisach znaleziono słowa error, fatal, exception, fail, failed, failure, critical lub denied. "
-                    "To wskazówka tekstowa, nie wynik ML ani dowód awarii; sprawdź kontekst każdego wpisu."),
-            source="rules", priority="unassessed", event_ids=[event.event_id for event in hinted_events],
-            source_lines=[event.source_line for event in hinted_events if event.source_line is not None],
-            details={"observed_count": len(hinted_events)}, rules_version=RULES_VERSION,
-            rule_definitions=[rule_definition("LOG-001")],
-        ))
+    if inspect_messages:
+        findings.extend(evaluate_text_rules(source, events, analysis_id))
 
     return AnalysisResponse(
         analysis_id=analysis_id, log_format=source, events=events,
         groups=list(groups_by_id.values()), detection_status=prediction.detection_status,
-        warnings=[("Dla tego źródła nie ma aktywnych reguł parsera. Prosty sygnał tekstowy LOG-001 "
-                   "może wskazywać prawidłowe wpisy i pomijać błędy; nie jest oceną ML."
+        warnings=[("Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; "
+                   "ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu."
                    if inspect_messages else "Dla tego źródła nie ma aktywnych reguł parsera; wejście oceniono modelem."),
                   *prediction.warnings],
         diagnostics=[prediction.note], findings=findings, rules_status="completed" if inspect_messages else "unsupported",

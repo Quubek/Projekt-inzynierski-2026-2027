@@ -44,3 +44,11 @@ def test_legacy_finding_uses_recorded_threshold_without_rewriting_it(monkeypatch
     description = catalog.finding_rules(legacy)[0].description
     assert "50" in description and "999" not in description
     assert legacy.details["threshold"] == 50
+
+
+def test_legacy_text_rule_keeps_its_original_description():
+    old = catalog.rule_definition("LOG-001", version="log-rules-v2")
+    current = catalog.rule_definition("LOG-001")
+    assert "no error" not in old.description
+    assert "no error" in current.description
+    assert "nie został zapisany" in catalog.rule_definition("APACHE-001", version="log-rules-v2").description

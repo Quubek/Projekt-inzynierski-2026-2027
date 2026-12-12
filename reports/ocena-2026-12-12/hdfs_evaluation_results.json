@@ -1,0 +1,189 @@
+{
+  "seconds": 0.56,
+  "status": "partial",
+  "warnings": [
+    "W 2000 wpisach jest data i godzina, ale nie określono strefy czasowej. Pokazujemy czas źródłowy bez przeliczania na UTC.",
+    "Nie ustalono hosta źródłowego dla 2000 wpisów. Adresy w treści opisują uczestniczące węzły i nie zastępują hosta źródłowego.",
+    "Model hdfs_v1_count_logreg ocenił 1500 z 2000 grup. Nie dopasowano 500 linii do szablonów HDFS_v1; pominięto je w sekwencjach. Cechy E1–E29 są mapowane z szablonów Loghub HDFS_v1. Wynik zależy od poprawności tego dopasowania. Wyniki HDFS są eksperymentalne: kompletność sekwencji bloków nie jest potwierdzona; zarówno wskazania, jak i brak wskazania mogą być mylące.",
+    "Kompletność sekwencji nie jest potwierdzona. 2000 z 2000 grup BlockID zawiera tylko jeden wpis. Nie oceniono brakujących zakończeń ani kolejności pełnych operacji.",
+    "Wskazania reguł i predykcje ML są sygnałami do sprawdzenia. Progi reguł są demonstracyjne, a wynik nie potwierdza awarii ani ataku."
+  ],
+  "evaluated_blocks": 1500,
+  "total_blocks": 2000,
+  "rules": {
+    "metrics_treat_unscored_as_unflagged": {
+      "n": 2000,
+      "tp": 1000,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1000,
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "categories": {
+      "received": {
+        "total": 400,
+        "flagged": 0,
+        "scored_by_ml": 400
+      },
+      "responder_finished": {
+        "total": 200,
+        "flagged": 0,
+        "scored_by_ml": 200
+      },
+      "deleted": {
+        "total": 200,
+        "flagged": 0,
+        "scored_by_ml": 200
+      },
+      "verification_ok": {
+        "total": 200,
+        "flagged": 0,
+        "scored_by_ml": 200
+      },
+      "serving_exception": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 250
+      },
+      "transfer_failure": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 250
+      },
+      "checksum_mismatch": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 0
+      },
+      "verification_failure": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 0
+      }
+    }
+  },
+  "ml_findings": {
+    "metrics_treat_unscored_as_unflagged": {
+      "n": 2000,
+      "tp": 500,
+      "fp": 600,
+      "fn": 500,
+      "tn": 400,
+      "accuracy": 0.45,
+      "precision": 0.45454545454545453,
+      "recall": 0.5,
+      "f1": 0.47619047619047616
+    },
+    "categories": {
+      "received": {
+        "total": 400,
+        "flagged": 0,
+        "scored_by_ml": 400
+      },
+      "responder_finished": {
+        "total": 200,
+        "flagged": 200,
+        "scored_by_ml": 200
+      },
+      "deleted": {
+        "total": 200,
+        "flagged": 200,
+        "scored_by_ml": 200
+      },
+      "verification_ok": {
+        "total": 200,
+        "flagged": 200,
+        "scored_by_ml": 200
+      },
+      "serving_exception": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 250
+      },
+      "transfer_failure": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 250
+      },
+      "checksum_mismatch": {
+        "total": 250,
+        "flagged": 0,
+        "scored_by_ml": 0
+      },
+      "verification_failure": {
+        "total": 250,
+        "flagged": 0,
+        "scored_by_ml": 0
+      }
+    }
+  },
+  "union": {
+    "metrics_treat_unscored_as_unflagged": {
+      "n": 2000,
+      "tp": 1000,
+      "fp": 600,
+      "fn": 0,
+      "tn": 400,
+      "accuracy": 0.7,
+      "precision": 0.625,
+      "recall": 1.0,
+      "f1": 0.7692307692307693
+    },
+    "categories": {
+      "received": {
+        "total": 400,
+        "flagged": 0,
+        "scored_by_ml": 400
+      },
+      "responder_finished": {
+        "total": 200,
+        "flagged": 200,
+        "scored_by_ml": 200
+      },
+      "deleted": {
+        "total": 200,
+        "flagged": 200,
+        "scored_by_ml": 200
+      },
+      "verification_ok": {
+        "total": 200,
+        "flagged": 200,
+        "scored_by_ml": 200
+      },
+      "serving_exception": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 250
+      },
+      "transfer_failure": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 250
+      },
+      "checksum_mismatch": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 0
+      },
+      "verification_failure": {
+        "total": 250,
+        "flagged": 250,
+        "scored_by_ml": 0
+      }
+    }
+  },
+  "ml_scored_blocks_only": {
+    "n": 1500,
+    "tp": 500,
+    "fp": 600,
+    "fn": 0,
+    "tn": 400,
+    "accuracy": 0.6,
+    "precision": 0.45454545454545453,
+    "recall": 1.0,
+    "f1": 0.625
+  }
+}

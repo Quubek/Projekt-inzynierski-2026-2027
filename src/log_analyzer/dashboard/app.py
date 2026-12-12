@@ -110,6 +110,16 @@ def render_report(report: RaportZdarzen) -> None:
         render_finding_rules(report.finding)
     elif report.group_ids:
         st.caption(f"Ręczny wybór grup: {len(report.group_ids)}. Wspólny raport nie potwierdza jednego incydentu.")
+    if report.related_findings:
+        with st.expander(f"Inne wskazania dla wspólnych wpisów ({len(report.related_findings)})"):
+            st.caption("Wspólny wpis nie potwierdza jednego incydentu. Te wskazania nie były przekazane do LLM.")
+            st.dataframe([{
+                "Wskazanie": item.title, "Źródło": item.source,
+                "Reguły": ", ".join(item.rule_ids) or "—", "Model": item.model_version or "—",
+                "Wspólne wpisy": ", ".join(map(str, item.shared_source_lines[:30]))
+                + (f" … (+{len(item.shared_source_lines) - 30})" if len(item.shared_source_lines) > 30 else ""),
+                "Uzasadnienie całego wskazania": item.reason,
+            } for item in report.related_findings], hide_index=True, width="stretch")
     if report.llm_input_mode == "aggregated":
         st.info(f"LLM otrzymał agregaty wszystkich {report.liczba_zdarzen} zdarzeń i {len(report.llm_event_ids)} przykładów. "
                 f"Pozostałych {report.llm_omitted_events} wpisów nie przekazano w oryginalnej postaci. Pełne logi zachowano w źródłach raportu.")

@@ -170,6 +170,51 @@ def test_large_text_hint_report_keeps_sources_but_bounds_finding_context(ollama_
     assert report.event_ids == finding.event_ids and len(report.tresc.kluczowe_zdarzenia) == 100
 
 
+def test_finding_report_preserves_other_sources_only_for_shared_events(ollama_client, monkeypatch):
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+    from log_analyzer.reporting.service import generate_finding_report
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset="Apache", task="test",
+        training_type="unsupervised", detection_status="completed", input_count=3,
+        predicted_count=3, anomaly_count=2, note="test", predictions=[
+            ModelPredictionItem(item_id=f"linia {i}", label="anomaly" if i != 2 else "normal",
+                                score_type="outlier_score", score=0.5)
+            for i in range(1, 4)
+        ])
+    logs = ["[Wed Dec 02 10:00:01 2026] [emerg] could not bind socket",
+            "[Wed Dec 02 10:00:02 2026] [emerg] configuration invalid",
+            "[Wed Dec 02 10:00:03 2026] [notice] listening"]
+    analysis = build_model_analysis("Apache", logs, prediction)
+    rule = next(finding for finding in analysis.findings if finding.source == "rules")
+    report = generate_finding_report(analysis, rule.finding_id)
+    assert len(report.related_findings) == 1
+    related = report.related_findings[0]
+    assert related.source == "ml" and related.model_version == "test"
+    assert related.shared_source_lines == [1]
+    assert related.shared_event_ids == [analysis.events[0].event_id]
+    assert report.event_ids == [analysis.events[0].event_id, analysis.events[1].event_id]
+    context = json.loads(ollama_client.chat.call_args.kwargs["messages"][1]["content"])["context"]
+    assert "related_findings" not in context
+    assert TestClient(app).get(f"/api/v1/reports/{report.report_id}").json() == report.model_dump(mode="json")
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.report.return_value = report
+    monkeypatch.setattr(api_client, "ReportsApi", lambda url: client)
+    page = AppTest.from_file(str(ROOT / "src/log_analyzer/dashboard/app.py"), default_timeout=15)
+    page.query_params.update(view="report", report_id=str(report.report_id))
+    page.run()
+    assert not page.exception
+    assert any("Inne wskazania dla wspólnych wpisów" in item.label for item in page.expander)
+    assert page.dataframe[0].value.iloc[0]["Źródło"] == "ml"
+
+    model_finding = next(finding for finding in analysis.findings if finding.finding_id == related.finding_id)
+    model_report = generate_finding_report(analysis, model_finding.finding_id)
+    assert model_report.related_findings[0].source == "rules"
+    assert model_report.related_findings[0].rule_ids == ["APACHE-001"]
+    assert model_report.related_findings[0].shared_source_lines == [1]
+
+
 def test_empty_llm_response_is_a_generator_error_and_is_not_saved(ollama_client):
     backend = TestClient(app)
     analysis = analyze(backend)

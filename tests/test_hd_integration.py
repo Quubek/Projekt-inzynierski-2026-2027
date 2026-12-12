@@ -178,6 +178,39 @@ def test_hdfs_model_receives_rule_matched_events_and_full_sequence(fake_models, 
     assert {finding["source"] for finding in result["findings"]} == {"rules", "ml"}
 
 
+def test_ssh_model_receives_all_rule_matched_events_and_keeps_both_sources(monkeypatch):
+    from log_analyzer import pipeline
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+
+    received = []
+
+    def predict(request):
+        received.extend(request.logs)
+        return ModelPredictionResponse(model_id="ssh_outlier", title="SSH", dataset="SSH", task="test",
+            training_type="unsupervised", detection_status="completed", input_count=5, predicted_count=5,
+            anomaly_count=1, note="test", predictions=[
+                ModelPredictionItem(item_id=f"linia {i}", label="anomaly" if i == 1 else "normal",
+                                    score_type="outlier_score", score=0.5)
+                for i in range(1, 6)
+            ])
+
+    monkeypatch.setattr(pipeline, "predict_with_model", predict)
+    logs = [f"Dec  2 10:00:{i:02d} host01 sshd[123]: Failed password for admin from 198.51.100.7 port 5000 ssh2"
+            for i in range(5)]
+    backend = TestClient(app)
+    response = backend.post("/api/v1/analyze", json={
+        "logs": logs, "log_format": "ssh", "source_year": 2026, "model_id": "ssh_outlier",
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert received == logs and result["detection_status"] == "completed"
+    rule = next(item for item in result["findings"] if "SSH-001" in item["rule_ids"])
+    model = next(item for item in result["findings"] if item["source"] == "ml")
+    assert rule["source_lines"] == [1, 2, 3, 4, 5]
+    assert model["source_lines"] == [1]
+    assert backend.get("/api/v1/analyses/" + result["analysis_id"]).json() == result
+
+
 def test_direct_hdfs_complete_scope_is_a_declaration_not_a_guarantee(repo_models):
     result = TestClient(app).post("/api/v1/model-predictions", json={
         "model_id": "hdfs_v1_count_logreg", "data_scope": "complete",

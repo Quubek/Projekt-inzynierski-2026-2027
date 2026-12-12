@@ -157,30 +157,14 @@ def analyze(request: AnalyzeRequest) -> AnalysisResponse:
     except ValueError:
         model_title = None
     findings = evaluate_hdfs(events, analysis_id) if request.log_format == "hdfs" else evaluate_ssh(events, analysis_id)
-    rule_matched_event_ids = {
-        event_id for finding in findings if finding.source == "rules" for event_id in finding.event_ids
-    }
-    unmatched_events = [event for event in events if event.event_id not in rule_matched_event_ids]
     detection_status = "not_configured"
-    model_events = events if request.log_format == "hdfs" else unmatched_events
-    if model_id and model_events:
-        model_event_ids = {event.event_id for event in model_events}
-        model_groups = [group for group in groups if model_event_ids.intersection(group.event_ids)]
-        model_groups, model_findings, detection_status, model_warning = _evaluate_model(
-            model_events, model_groups, analysis_id, model_id, request.log_format, request.data_scope
+    if model_id:
+        groups, model_findings, detection_status, model_warning = _evaluate_model(
+            events, groups, analysis_id, model_id, request.log_format, request.data_scope
         )
-        model_groups_by_id = {group.group_id: group for group in model_groups}
-        groups = [model_groups_by_id.get(group.group_id, group) for group in groups]
         findings.extend(model_findings)
         if model_warning:
             warnings.append(model_warning)
-        if request.log_format == "ssh" and len(unmatched_events) < len(events):
-            warnings.append(
-                f"Model otrzymał {len(unmatched_events)} z {len(events)} wpisów, które nie zostały objęte regułami. "
-                "Grupy hosta mogą być niepełne po odfiltrowaniu wpisów dopasowanych do reguł."
-            )
-    elif model_id and not unmatched_events:
-        warnings.append("Wszystkie wpisy zostały objęte regułami; model ML nie był uruchamiany.")
     elif not model_id and auto_detection:
         warnings.append(auto_detection["reason"])
     if request.log_format == "hdfs":

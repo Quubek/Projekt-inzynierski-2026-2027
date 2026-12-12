@@ -1,0 +1,264 @@
+{
+  "ssh_synthetic": {
+    "seconds": 27.93,
+    "status": "completed",
+    "warnings": [
+      "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii.",
+      "SSH: grupowanie po hoście jest demonstracyjne. Reguły wskazują wzorce do sprawdzenia, a nie potwierdzone włamanie."
+    ],
+    "findings": 325,
+    "rules": {
+      "metrics": {
+        "n": 2000,
+        "tp": 800,
+        "fp": 0,
+        "fn": 0,
+        "tn": 1200,
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "categories": {
+        "burst": {
+          "total": 500,
+          "flagged": 500
+        },
+        "isolated_failure": {
+          "total": 200,
+          "flagged": 0
+        },
+        "normal_success": {
+          "total": 1000,
+          "flagged": 0
+        },
+        "root": {
+          "total": 200,
+          "flagged": 200
+        },
+        "success_after_failures": {
+          "total": 100,
+          "flagged": 100
+        }
+      }
+    },
+    "ml": {
+      "metrics": {
+        "n": 2000,
+        "tp": 0,
+        "fp": 0,
+        "fn": 800,
+        "tn": 1200,
+        "accuracy": 0.6,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "categories": {
+        "burst": {
+          "total": 500,
+          "flagged": 0
+        },
+        "isolated_failure": {
+          "total": 200,
+          "flagged": 0
+        },
+        "normal_success": {
+          "total": 1000,
+          "flagged": 0
+        },
+        "root": {
+          "total": 200,
+          "flagged": 0
+        },
+        "success_after_failures": {
+          "total": 100,
+          "flagged": 0
+        }
+      }
+    },
+    "union": {
+      "metrics": {
+        "n": 2000,
+        "tp": 800,
+        "fp": 0,
+        "fn": 0,
+        "tn": 1200,
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "categories": {
+        "burst": {
+          "total": 500,
+          "flagged": 500
+        },
+        "isolated_failure": {
+          "total": 200,
+          "flagged": 0
+        },
+        "normal_success": {
+          "total": 1000,
+          "flagged": 0
+        },
+        "root": {
+          "total": 200,
+          "flagged": 200
+        },
+        "success_after_failures": {
+          "total": 100,
+          "flagged": 100
+        }
+      }
+    }
+  },
+  "openstack_weak_labels": {
+    "seconds": 0.38,
+    "status": "completed",
+    "warnings": [
+      "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu."
+    ],
+    "findings": 113,
+    "rules": {
+      "metrics": {
+        "n": 1112,
+        "tp": 0,
+        "fp": 12,
+        "fn": 112,
+        "tn": 988,
+        "accuracy": 0.8884892086330936,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "categories": {
+        "anomaly_instance": {
+          "total": 112,
+          "flagged": 0
+        },
+        "normal_file": {
+          "total": 1000,
+          "flagged": 12
+        }
+      }
+    },
+    "ml": {
+      "metrics": {
+        "n": 1112,
+        "tp": 112,
+        "fp": 0,
+        "fn": 0,
+        "tn": 1000,
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "categories": {
+        "anomaly_instance": {
+          "total": 112,
+          "flagged": 112
+        },
+        "normal_file": {
+          "total": 1000,
+          "flagged": 0
+        }
+      }
+    },
+    "union": {
+      "metrics": {
+        "n": 1112,
+        "tp": 112,
+        "fp": 12,
+        "fn": 0,
+        "tn": 988,
+        "accuracy": 0.9892086330935251,
+        "precision": 0.9032258064516129,
+        "recall": 1.0,
+        "f1": 0.9491525423728814
+      },
+      "categories": {
+        "anomaly_instance": {
+          "total": 112,
+          "flagged": 112
+        },
+        "normal_file": {
+          "total": 1000,
+          "flagged": 12
+        }
+      }
+    },
+    "population": {
+      "available_positive": 112,
+      "available_negative": 189386
+    }
+  },
+  "two_bursts_same_source": {
+    "rules": [
+      {
+        "ids": [
+          "SSH-001"
+        ],
+        "lines": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "reason": "Adres 198.51.100.10 wygenerował 5 nieudanych prób uwierzytelnienia w oknie 300 sekund."
+      }
+    ],
+    "warnings": [
+      "Nieznany model: unconfigured_for_test.",
+      "SSH: grupowanie po hoście jest demonstracyjne. Reguły wskazują wzorce do sprawdzenia, a nie potwierdzone włamanie."
+    ]
+  },
+  "same_source_different_hosts": {
+    "rules": [
+      {
+        "ids": [
+          "SSH-001"
+        ],
+        "lines": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "reason": "Adres 198.51.100.11 wygenerował 5 nieudanych prób uwierzytelnienia w oknie 300 sekund."
+      }
+    ],
+    "warnings": [
+      "Nieznany model: unconfigured_for_test.",
+      "SSH: grupowanie po hoście jest demonstracyjne. Reguły wskazują wzorce do sprawdzenia, a nie potwierdzone włamanie."
+    ]
+  },
+  "failure_success_different_hosts": {
+    "rules": [
+      {
+        "ids": [
+          "SSH-004"
+        ],
+        "lines": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "reason": "Udane logowanie konta admin z adresu 198.51.100.12 nastąpiło po 3 nieudanych próbach w oknie 300 sekund."
+      }
+    ],
+    "warnings": [
+      "Nieznany model: unconfigured_for_test.",
+      "SSH: grupowanie po hoście jest demonstracyjne. Reguły wskazują wzorce do sprawdzenia, a nie potwierdzone włamanie."
+    ]
+  },
+  "sample_definition": {
+    "ssh": "synthetic labels: brute-force and success-after-failure scenario lines, plus root attempts; isolated failures and ordinary logins treated as normal",
+    "openstack": "weak labels: abnormal-file line contains one of four anomalous VM UUIDs versus line in normal files; same dataset as fitted model",
+    "seed": 20261212
+  }
+}

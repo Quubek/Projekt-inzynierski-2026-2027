@@ -25,6 +25,7 @@ from log_analyzer.detection.model_analysis import build_model_analysis
 from log_analyzer.detection.model_inference import catalog_response, predict_with_model
 from log_analyzer.detection.model_registry import list_models
 from log_analyzer.detection.model_selection import detect_model
+from log_analyzer.detection.catalog import RULES_VERSION
 from log_analyzer.pipeline import analyze
 from log_analyzer.reporting import service as reporting_service
 from log_analyzer.reporting.ollama_klient import ContradictoryModelOutputError, EmptyModelOutputError
@@ -48,7 +49,7 @@ def health():
     detection = "configured" if any(item["available"] for item in list_models()) else "not_configured"
     return {
         "status": "ok", "detection": detection, "available_models": sum(item["available"] for item in list_models()),
-        "rules": "log-rules-v2", "reporting": "manual",
+        "rules": RULES_VERSION, "reporting": "manual",
     }
 
 

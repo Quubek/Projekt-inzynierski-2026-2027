@@ -27,12 +27,17 @@ a parser HDFS nie wyznacza hosta. Wspólny raport może zawierać kilka hostów:
 zachowuje ich nazwy w `hosts`, liczbę wpisów bez hosta w `liczba_zdarzen_bez_hosta`,
 a pojedyncze `host` jest ustawiane wyłącznie, gdy wszystkie wpisy dotyczą tej samej wartości.
 
-W analizie HDFS i SSH reguły są sprawdzane przed modelem. W SSH model dostaje
-tylko wpisy nieobjęte regułami; w HDFS model dostaje wszystkie dostępne wpisy,
-również objęte regułami, aby nie usuwać elementów sekwencji bloku.
+W analizie HDFS i SSH reguły są sprawdzane przed modelem. Model dostaje
+wszystkie dostępne wpisy, również objęte regułami, aby zachować kontekst i
+nie usuwać elementów sekwencji bloku.
 Automatyczny dobór wskazuje HDFS_v1 Count + Logistic Regression albo SSH
 Isolation Forest. Można ręcznie wybrać inny dostępny model HDFS_v1.
 Wskazanie reguły i modelu może dotyczyć tych samych wpisów.
+Raport wygenerowany dla wskazania zapisuje również pozostałe wskazania dzielące
+z nim wpisy (`related_findings`), z ich źródłami i identyfikatorami wspólnych
+zdarzeń. Nie oznacza to jednego incydentu. Te dodatkowe wskazania są widoczne
+w raporcie i JSON, lecz nie są przekazywane LLM; raport z ręcznego wyboru grup
+nadal nie przekazuje wyników detekcji.
 Dla `data_scope` równego `sample` lub `unknown` predykcje i wykrycia ML HDFS
 są oznaczone jako eksperymentalne; także brak wskazania może być mylący.
 `complete` jest deklaracją użytkownika, nie dowodem kompletności każdego bloku.
@@ -43,12 +48,23 @@ Pozostałe artefakty są dostępne przez katalog `GET /api/v1/models` i endpoint
 `POST /api/v1/model-predictions`, wywoływany z tego samego formularza analizy.
 `POST /api/v1/models/detect` sugeruje model na podstawie próbki; dashboard
 informuje o wyborze i wymaga potwierdzenia przed analizą. Dla źródeł bez aktywnego parsera reguł wszystkie wpisy trafiają do wybranego modelu.
-Analiza surowych linii dodatkowo tworzy niezależny od ML sygnał `LOG-001` dla
+Analiza surowych linii sprawdza niezależne od ML reguły `APACHE-001/002`
+(poziomy emerg/alert/crit i określony błąd klucza TLS), `WIN-001/002`
+(wybrane problemy z dyskiem i uruchomieniem usługi), `ANDROID-001`
+(wyjątek AndroidRuntime) oraz `LOG-002` (komunikat o braku miejsca).
+Zakresy i dokładne warunki znajdują się w katalogu reguł aplikacji.
+W pozostałych liniach tworzy sygnał `LOG-001` dla
 słów `error`, `fatal`, `exception`, `fail`, `failed`, `failure`, `critical` i `denied`
-(całe słowa, bez rozróżniania wielkości liter). Jedno zbiorcze wskazanie
-zachowuje wszystkie numery i identyfikatory dopasowanych linii; nie oznacza, że
-tworzą one jeden incydent. Prosty sygnał może obejmować poprawne wpisy oraz
-pomijać błędy i nie zmienia predykcji ani progów ML. Jest dostępny w analizie
+(całe słowa, bez rozróżniania wielkości liter), z wyjątkiem samych fraz
+`no error/errors/failure/failures detected/found`. Inne słowa w tej samej
+linii nadal mogą dać wskazanie. Wpisy dopasowane do bardziej szczegółowych
+reguł nie są powtarzane w `LOG-001`; gdy pasuje kilka szczegółowych reguł,
+jedno wskazanie wymienia je wszystkie. Wskazania o takim samym zestawie reguł
+są zbiorcze i zachowują wszystkie numery i identyfikatory linii; nie oznaczają,
+że tworzą jeden incydent. Wskazania ML pozostają osobne: mogą odnosić się do
+tych samych linii, ale do innych jednostek analizy. Reguły są wstępne, mogą
+obejmować poprawne wpisy, także historyczne lub rozwiązane błędy, oraz pomijać
+problemy; nie zmieniają predykcji ani progów ML. Są dostępne w analizie
 model-only i imporcie, nie w samym `POST /api/v1/model-predictions` ani dla
 liczników TraceBench. Wejścia
 zależą od modelu: pojedyncze linie, logi jednej aplikacji Hadoop, grupy BlockID
@@ -209,9 +225,9 @@ logu dostępu.
 Starsze analizy Isolation Forest mogły mieć odwrócone etykiety i błędny typ
 score. Nie są automatycznie przepisywane: należy ponowić analizę źródeł.
 
-W analizie HDFS i SSH reguły są uruchamiane przed modelem. Model dostaje tylko
-wpisy bez dopasowania do reguły. Dla źródeł bez aktywnych reguł parsera analiza
-korzysta bezpośrednio z dopasowanego modelu. Artefakty i ograniczenia opisano w
+W analizie HDFS i SSH reguły są uruchamiane przed modelem, który otrzymuje
+pełną paczkę. Dla pozostałych źródeł surowych logów analiza korzysta z
+wybranego modelu i niezależnych reguł tekstowych. Artefakty i ograniczenia opisano w
 [models/README.md](../models/README.md).
 
 ## Weryfikacja

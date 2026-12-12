@@ -1,6 +1,6 @@
 """Połączenie zapisanej analizy z generatorem JF; bez decyzji o anomalii."""
 
-from log_analyzer.contracts import AnalysisResponse, Finding, RaportZdarzen
+from log_analyzer.contracts import AnalysisResponse, Finding, RaportZdarzen, RelatedFinding
 from log_analyzer.reporting.ollama_klient import generuj_raport
 from log_analyzer.storage import sqlite_repo
 
@@ -49,6 +49,25 @@ def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = 
     report.group_ids = group_ids or []
     report.group_id = group_ids[0] if group_ids and len(group_ids) == 1 else None
     report.finding = finding
+    if finding:
+        selected_ids = set(event_ids)
+        for other in analysis.findings:
+            if other.finding_id == finding.finding_id:
+                continue
+            shared = [event_id for event_id in other.event_ids if event_id in selected_ids]
+            if shared:
+                report.related_findings.append(RelatedFinding(
+                    finding_id=other.finding_id, title=other.title, reason=other.reason,
+                    source=other.source, rule_ids=other.rule_ids, model_version=other.model_version,
+                    shared_event_ids=shared,
+                    shared_source_lines=[events[event_id].source_line for event_id in shared
+                                         if events[event_id].source_line is not None],
+                ))
+        if report.related_findings:
+            report.uwagi_weryfikacji.append(
+                "Powiązane wskazania dołączono na podstawie wspólnych wpisów, nie potwierdzonego incydentu. "
+                "Nie przekazano ich do LLM; widoczne są w metadanych raportu."
+            )
     sqlite_repo.inicjalizuj_baze()
     sqlite_repo.zapisz_raport(report.model_dump_json())
     return report

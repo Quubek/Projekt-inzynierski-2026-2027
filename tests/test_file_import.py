@@ -209,3 +209,90 @@ def test_many_text_hints_are_aggregated_without_losing_source_lines():
     assert len(result.findings) == 1
     assert result.findings[0].source_lines == list(range(1, 10001))
     assert len(result.findings[0].event_ids) == 10000
+
+
+@pytest.mark.parametrize(("source", "raw", "expected"), [
+    ("Apache", "[Wed Dec 02 10:00:01 2026] [emerg] Server could not bind any listening socket", ["APACHE-001"]),
+    ("Apache", "[Wed Dec 02 10:00:02 2026] [core:crit] no space left on device", ["APACHE-001", "LOG-002"]),
+    ("Apache", "[Wed Dec 02 10:00:03 2026] [error] TLS private key failed to load", ["APACHE-002"]),
+    ("Windows", "2026-12-02 10:00:01, Error CBS Disk read failure prevents servicing", ["WIN-001"]),
+    ("Windows", "2026-12-02 10:00:02, Critical Service Print Spooler failed to start", ["WIN-002"]),
+    ("Android v1", "12-02 10:00:01.000 1000 1001 E AndroidRuntime: FATAL EXCEPTION: main", ["ANDROID-001"]),
+    ("Android v2", "12-02 10:00:01.000 1000 1001 F AndroidRuntime: FATAL EXCEPTION: main", ["ANDROID-001"]),
+])
+def test_format_specific_rules_preserve_sources_without_generic_duplicate(source, raw, expected):
+    from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset=source, task="test",
+        training_type="unsupervised", detection_status="completed", input_count=1,
+        predicted_count=1, anomaly_count=1, note="test",
+        predictions=[ModelPredictionItem(item_id="linia 1", label="anomaly", score_type="outlier_score", score=0.5)])
+    result = build_model_analysis(source, [raw], prediction)
+    assert {finding.source for finding in result.findings} == {"rules", "ml"}
+    rule = next(finding for finding in result.findings if finding.source == "rules")
+    assert rule.rule_ids == expected
+    assert rule.source_lines == [1] and rule.event_ids == [result.events[0].event_id]
+    assert [definition.rule_id for definition in rule.rule_definitions] == expected
+    assert rule.priority == "unassessed"
+
+
+@pytest.mark.parametrize(("source", "raw"), [
+    ("Apache", "[Wed Dec 02 10:00:01 2026] [notice] no errors detected"),
+    ("Apache", "[Wed Dec 02 10:00:02 2026] [info] server started successfully"),
+    ("Windows", "2026-12-02 10:00:03, Info CBS no failure found"),
+    ("Android v1", "12-02 10:00:04.000 1000 1001 I ActivityManager: system services started"),
+])
+def test_routine_lines_are_not_flagged(source, raw):
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset=source, task="test",
+        training_type="unsupervised", detection_status="partial", input_count=1,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[])
+    assert not build_model_analysis(source, [raw], prediction).findings
+
+
+def test_negation_does_not_hide_other_errors():
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset="Apache", task="test",
+        training_type="unsupervised", detection_status="partial", input_count=1,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[])
+    result = build_model_analysis("Apache", ["[Wed Dec 02 10:00:01 2026] [notice] no errors detected but connection failed"], prediction)
+    assert result.findings[0].rule_ids == ["LOG-001"]
+
+
+def test_specific_rule_keeps_all_ten_thousand_source_lines():
+    from log_analyzer.contracts import ModelPredictionResponse
+    from log_analyzer.detection.model_analysis import build_model_analysis
+
+    prediction = ModelPredictionResponse(model_id="test", title="test", dataset="Apache", task="test",
+        training_type="unsupervised", detection_status="partial", input_count=10000,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[])
+    line = "[Wed Dec 02 10:00:01 2026] [crit] no space left on device"
+    result = build_model_analysis("Apache", [line] * 10000, prediction)
+    assert len(result.findings) == 1
+    assert result.findings[0].rule_ids == ["APACHE-001", "LOG-002"]
+    assert result.findings[0].source_lines == list(range(1, 10001))
+    assert len(result.findings[0].event_ids) == 10000
+
+
+def test_file_import_persists_specific_rule(monkeypatch):
+    from log_analyzer.api import file_import
+    from log_analyzer.contracts import ModelPredictionResponse
+
+    monkeypatch.setattr(file_import, "list_models", lambda: [{
+        "dataset": "Apache", "available": True, "model_id": "apache_outlier", "input_type": "raw_lines",
+    }])
+    monkeypatch.setattr(file_import, "predict_with_model", lambda request: ModelPredictionResponse(
+        model_id=request.model_id, title="test", dataset="Apache", task="test",
+        training_type="unsupervised", detection_status="partial", input_count=1,
+        predicted_count=0, anomaly_count=0, note="test", predictions=[]))
+    line = "[Wed Dec 02 10:00:01 2026] [emerg] could not bind socket"
+    response = CLIENT.post("/api/v1/analyze/file", params={"source": "Apache"}, content=line.encode())
+    assert response.status_code == 200
+    result = CLIENT.get(f"/api/v1/analyses/{response.json()['analysis_id']}").json()
+    assert result["findings"][0]["rule_ids"] == ["APACHE-001"]
+    assert result["findings"][0]["source_lines"] == [1]

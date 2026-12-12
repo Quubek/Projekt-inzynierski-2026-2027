@@ -2,7 +2,7 @@
 
 from log_analyzer.contracts import Finding, RuleDefinition
 
-RULES_VERSION = "log-rules-v2"
+RULES_VERSION = "log-rules-v3"
 EXCEPTION_BURST_COUNT = 3
 EXCEPTION_WINDOW_SECONDS = 300
 LARGE_DELETE_BLOCKS = 50
@@ -27,13 +27,20 @@ RULE_NAMES = {
     "SSH-004": "Udane logowanie po serii niepowodzeń",
     "SSH-006": "Próba logowania na konto root",
     "LOG-001": "Wstępny sygnał tekstowy do sprawdzenia",
+    "LOG-002": "Brak miejsca na urządzeniu",
+    "APACHE-001": "Wysoki poziom komunikatu Apache",
+    "APACHE-002": "Problem z kluczem TLS Apache",
+    "WIN-001": "Problem z dyskiem lub pamięcią masową Windows",
+    "WIN-002": "Nieudane uruchomienie usługi Windows",
+    "ANDROID-001": "Wyjątek AndroidRuntime",
 }
 
 
 def rule_definition(rule_id: str, *, version: str = RULES_VERSION, details: dict | None = None) -> RuleDefinition:
     details = details or {}
     name = RULE_NAMES.get(rule_id, rule_id)
-    if version != RULES_VERSION or rule_id not in RULE_NAMES:
+    new_rules = {"LOG-002", "APACHE-001", "APACHE-002", "WIN-001", "WIN-002", "ANDROID-001"}
+    if version not in {"log-rules-v2", RULES_VERSION} or rule_id not in RULE_NAMES or (version == "log-rules-v2" and rule_id in new_rules):
         description = "Opis tej wersji reguły nie został zapisany. Warunki konkretnego wskazania sprawdź w jego uzasadnieniu."
     elif rule_id == "HDFS-001":
         description = (
@@ -80,6 +87,20 @@ def rule_definition(rule_id: str, *, version: str = RULES_VERSION, details: dict
             "To prosta, wstępna wskazówka tekstowa, nie predykcja modelu ani potwierdzenie awarii; "
             "może wskazywać również wpisy prawidłowe i pomijać inne błędy."
         )
+        if version == RULES_VERSION:
+            description += " Frazy no error/errors/failure/failures detected lub found nie są same w sobie wskazywane; inne słowa w tym samym wpisie nadal mogą pasować."
+    elif rule_id == "LOG-002":
+        description = "Wskazuje komunikat 'no space left on device' w logach Apache, Windows, Linux lub Android. Może dotyczyć pojedynczej operacji; sprawdź system plików i wynik operacji."
+    elif rule_id == "APACHE-001":
+        description = "Wskazuje wpis Apache z poziomem emerg, alert lub crit w rozpoznanym nagłówku. Poziom logu nie jest potwierdzeniem awarii ani oceną jej wpływu."
+    elif rule_id == "APACHE-002":
+        description = "Wskazuje wpis Apache o nieudanym ładowaniu klucza TLS albo SSL. Sprawdź konfigurację i stan właściwego hosta wirtualnego."
+    elif rule_id == "WIN-001":
+        description = "Wskazuje wpis Windows o poziomie Error/Critical z komunikatem o błędzie odczytu dysku lub zapełnieniu pamięci masowej. Sprawdź urządzenie i kontekst."
+    elif rule_id == "WIN-002":
+        description = "Wskazuje wpis Windows o poziomie Error/Critical z komunikatem o nieudanym uruchomieniu usługi. Sprawdź nazwę i stan usługi."
+    elif rule_id == "ANDROID-001":
+        description = "Wskazuje wpis AndroidRuntime o poziomie E/F zawierający FATAL EXCEPTION. Sprawdź proces i dalsze wpisy; wyjątek nie musi oznaczać awarii całego urządzenia."
     else:
         description = "Wskazuje próbę uwierzytelnienia jako root. Dostęp root może być dozwolony w niektórych środowiskach; sprawdź politykę i źródło."
     return RuleDefinition(rule_id=rule_id, version=version, name=name, description=description)

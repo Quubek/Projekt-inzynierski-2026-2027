@@ -263,6 +263,17 @@ class TrescRaportu(BaseModel):
     rekomendacja: str = Field(min_length=1)
 
 
+class RelatedFinding(BaseModel):
+    finding_id: str
+    title: str
+    reason: str
+    source: Literal["rules", "ml", "both"]
+    rule_ids: list[str]
+    model_version: str | None = None
+    shared_event_ids: list[str]
+    shared_source_lines: list[int]
+
+
 class RaportZdarzen(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -282,6 +293,7 @@ class RaportZdarzen(BaseModel):
     liczba_zdarzen_bez_hosta: int = Field(default=0, ge=0)
     generation_mode: Literal["manual"] = "manual"
     finding: Finding | None = None
+    related_findings: list[RelatedFinding] = Field(default_factory=list)
     czas_zrodlowy_od: str | None = None
     czas_zrodlowy_do: str | None = None
     llm_input_mode: Literal["full", "aggregated"] = "full"

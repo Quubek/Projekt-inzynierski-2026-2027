@@ -1,0 +1,2733 @@
+{
+  "hdfs_v1_tfidf_logreg": {
+    "dataset": "HDFS_v1",
+    "type": "supervised",
+    "input_type": "hdfs_event_sequences",
+    "input": {
+      "logs": [
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1000 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1000 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1000 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1001 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1001 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1001 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1002 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1002 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1002 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1003 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1003 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1003 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1004 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1004 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1004 terminating",
+        "081109 203613 148 INFO dfs.DataNode: 10.0.0.1:50010:Got exception while serving blk_1004 to /10.0.0.2:",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1005 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1005 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1005 terminating",
+        "081109 203613 148 INFO dfs.DataNode: 10.0.0.1:50010:Failed to transfer block blk_1005 to /10.0.0.2 got timeout",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1006 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1006 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1006 terminating",
+        "081109 203613 148 INFO dfs.DataNode: Checksum mismatch for block blk_1006",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1007 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1007 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1007 terminating",
+        "081109 203613 148 INFO dfs.DataNode: Verification failed for block blk_1007"
+      ],
+      "intended_categories_by_block": {
+        "blk_1000": "routine",
+        "blk_1001": "routine",
+        "blk_1002": "routine",
+        "blk_1003": "routine",
+        "blk_1004": "symptom",
+        "blk_1005": "symptom",
+        "blk_1006": "symptom",
+        "blk_1007": "symptom"
+      }
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.052,
+      "status": "partial",
+      "warnings": [
+        "W 28 wpisach jest data i godzina, ale nie określono strefy czasowej. Pokazujemy czas źródłowy bez przeliczania na UTC.",
+        "Nie ustalono hosta źródłowego dla 28 wpisów. Adresy w treści opisują uczestniczące węzły i nie zastępują hosta źródłowego.",
+        "Nie dopasowano 2 linii do szablonów HDFS_v1; pominięto je w sekwencjach. Cechy E1–E29 są mapowane z szablonów Loghub HDFS_v1. Wynik zależy od poprawności tego dopasowania. Wyniki HDFS są eksperymentalne: kompletność sekwencji bloków nie jest potwierdzona; zarówno wskazania, jak i brak wskazania mogą być mylące.",
+        "Kompletność sekwencji nie jest potwierdzona. 0 z 8 grup BlockID zawiera tylko jeden wpis. Nie oceniono brakujących zakończeń ani kolejności pełnych operacji.",
+        "Wskazania reguł i predykcje ML są sygnałami do sprawdzenia. Progi reguł są demonstracyjne, a wynik nie potwierdza awarii ani ataku."
+      ],
+      "groups": [
+        {
+          "item": "blk_1000",
+          "prediction": "normal",
+          "score": 0.017200581676667683,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1001",
+          "prediction": "normal",
+          "score": 0.017200581676667683,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1002",
+          "prediction": "normal",
+          "score": 0.017200581676667683,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1003",
+          "prediction": "normal",
+          "score": 0.017200581676667683,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1004",
+          "prediction": "normal",
+          "score": 0.11513411540757146,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1005",
+          "prediction": "anomaly",
+          "score": 0.5996287704126086,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1006",
+          "prediction": "normal",
+          "score": 0.017200581676667683,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1007",
+          "prediction": "normal",
+          "score": 0.017200581676667683,
+          "outlier_score": null,
+          "score_type": "probability"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "HDFS-006"
+          ],
+          "source_lines": [
+            24
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-006"
+          ],
+          "source_lines": [
+            28
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-008"
+          ],
+          "source_lines": [
+            20
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-001"
+          ],
+          "source_lines": [
+            16
+          ]
+        }
+      ]
+    }
+  },
+  "hdfs_v1_count_logreg": {
+    "dataset": "HDFS_v1",
+    "type": "supervised",
+    "input_type": "hdfs_event_sequences",
+    "input": {
+      "logs": [
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1000 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1000 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1000 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1001 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1001 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1001 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1002 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1002 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1002 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1003 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1003 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1003 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1004 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1004 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1004 terminating",
+        "081109 203613 148 INFO dfs.DataNode: 10.0.0.1:50010:Got exception while serving blk_1004 to /10.0.0.2:",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1005 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1005 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1005 terminating",
+        "081109 203613 148 INFO dfs.DataNode: 10.0.0.1:50010:Failed to transfer block blk_1005 to /10.0.0.2 got timeout",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1006 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1006 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1006 terminating",
+        "081109 203613 148 INFO dfs.DataNode: Checksum mismatch for block blk_1006",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1007 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1007 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1007 terminating",
+        "081109 203613 148 INFO dfs.DataNode: Verification failed for block blk_1007"
+      ],
+      "intended_categories_by_block": {
+        "blk_1000": "routine",
+        "blk_1001": "routine",
+        "blk_1002": "routine",
+        "blk_1003": "routine",
+        "blk_1004": "symptom",
+        "blk_1005": "symptom",
+        "blk_1006": "symptom",
+        "blk_1007": "symptom"
+      }
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.009,
+      "status": "partial",
+      "warnings": [
+        "W 28 wpisach jest data i godzina, ale nie określono strefy czasowej. Pokazujemy czas źródłowy bez przeliczania na UTC.",
+        "Nie ustalono hosta źródłowego dla 28 wpisów. Adresy w treści opisują uczestniczące węzły i nie zastępują hosta źródłowego.",
+        "Nie dopasowano 2 linii do szablonów HDFS_v1; pominięto je w sekwencjach. Cechy E1–E29 są mapowane z szablonów Loghub HDFS_v1. Wynik zależy od poprawności tego dopasowania. Wyniki HDFS są eksperymentalne: kompletność sekwencji bloków nie jest potwierdzona; zarówno wskazania, jak i brak wskazania mogą być mylące.",
+        "Kompletność sekwencji nie jest potwierdzona. 0 z 8 grup BlockID zawiera tylko jeden wpis. Nie oceniono brakujących zakończeń ani kolejności pełnych operacji.",
+        "Wskazania reguł i predykcje ML są sygnałami do sprawdzenia. Progi reguł są demonstracyjne, a wynik nie potwierdza awarii ani ataku."
+      ],
+      "groups": [
+        {
+          "item": "blk_1000",
+          "prediction": "normal",
+          "score": 0.05245675740116818,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1001",
+          "prediction": "normal",
+          "score": 0.05245675740116818,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1002",
+          "prediction": "normal",
+          "score": 0.05245675740116818,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1003",
+          "prediction": "normal",
+          "score": 0.05245675740116818,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1004",
+          "prediction": "normal",
+          "score": 0.08171113900351067,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1005",
+          "prediction": "normal",
+          "score": 0.070653100405943,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1006",
+          "prediction": "normal",
+          "score": 0.05245675740116818,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "blk_1007",
+          "prediction": "normal",
+          "score": 0.05245675740116818,
+          "outlier_score": null,
+          "score_type": "probability"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "HDFS-006"
+          ],
+          "source_lines": [
+            24
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-006"
+          ],
+          "source_lines": [
+            28
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-001"
+          ],
+          "source_lines": [
+            16
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-008"
+          ],
+          "source_lines": [
+            20
+          ]
+        }
+      ]
+    }
+  },
+  "hdfs_v1_tfidf_linearsvc": {
+    "dataset": "HDFS_v1",
+    "type": "supervised",
+    "input_type": "hdfs_event_sequences",
+    "input": {
+      "logs": [
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1000 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1000 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1000 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1001 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1001 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1001 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1002 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1002 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1002 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1003 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1003 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1003 terminating",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1004 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1004 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1004 terminating",
+        "081109 203613 148 INFO dfs.DataNode: 10.0.0.1:50010:Got exception while serving blk_1004 to /10.0.0.2:",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1005 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1005 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1005 terminating",
+        "081109 203613 148 INFO dfs.DataNode: 10.0.0.1:50010:Failed to transfer block blk_1005 to /10.0.0.2 got timeout",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1006 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1006 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1006 terminating",
+        "081109 203613 148 INFO dfs.DataNode: Checksum mismatch for block blk_1006",
+        "081109 203610 148 INFO dfs.DataNode: Receiving block blk_1007 src: /10.0.0.1:50010 dest: /10.0.0.2:50010",
+        "081109 203611 148 INFO dfs.DataNode: Received block blk_1007 of size 1024 from /10.0.0.1",
+        "081109 203612 148 INFO dfs.DataNode: PacketResponder 1 for block blk_1007 terminating",
+        "081109 203613 148 INFO dfs.DataNode: Verification failed for block blk_1007"
+      ],
+      "intended_categories_by_block": {
+        "blk_1000": "routine",
+        "blk_1001": "routine",
+        "blk_1002": "routine",
+        "blk_1003": "routine",
+        "blk_1004": "symptom",
+        "blk_1005": "symptom",
+        "blk_1006": "symptom",
+        "blk_1007": "symptom"
+      }
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.01,
+      "status": "partial",
+      "warnings": [
+        "W 28 wpisach jest data i godzina, ale nie określono strefy czasowej. Pokazujemy czas źródłowy bez przeliczania na UTC.",
+        "Nie ustalono hosta źródłowego dla 28 wpisów. Adresy w treści opisują uczestniczące węzły i nie zastępują hosta źródłowego.",
+        "Nie dopasowano 2 linii do szablonów HDFS_v1; pominięto je w sekwencjach. Cechy E1–E29 są mapowane z szablonów Loghub HDFS_v1. Wynik zależy od poprawności tego dopasowania. Score LinearSVC jest orientacyjnym przeliczeniem marginesu na zakres 0–1, nie kalibrowanym prawdopodobieństwem. Wyniki HDFS są eksperymentalne: kompletność sekwencji bloków nie jest potwierdzona; zarówno wskazania, jak i brak wskazania mogą być mylące.",
+        "Kompletność sekwencji nie jest potwierdzona. 0 z 8 grup BlockID zawiera tylko jeden wpis. Nie oceniono brakujących zakończeń ani kolejności pełnych operacji.",
+        "Wskazania reguł i predykcje ML są sygnałami do sprawdzenia. Progi reguł są demonstracyjne, a wynik nie potwierdza awarii ani ataku."
+      ],
+      "groups": [
+        {
+          "item": "blk_1000",
+          "prediction": "normal",
+          "score": 0.055535780739086375,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1001",
+          "prediction": "normal",
+          "score": 0.055535780739086375,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1002",
+          "prediction": "normal",
+          "score": 0.055535780739086375,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1003",
+          "prediction": "normal",
+          "score": 0.055535780739086375,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1004",
+          "prediction": "normal",
+          "score": 0.11573156344516165,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1005",
+          "prediction": "normal",
+          "score": 0.1642773315677963,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1006",
+          "prediction": "normal",
+          "score": 0.055535780739086375,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "blk_1007",
+          "prediction": "normal",
+          "score": 0.055535780739086375,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "HDFS-006"
+          ],
+          "source_lines": [
+            24
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-006"
+          ],
+          "source_lines": [
+            28
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-008"
+          ],
+          "source_lines": [
+            20
+          ]
+        },
+        {
+          "ids": [
+            "HDFS-001"
+          ],
+          "source_lines": [
+            16
+          ]
+        }
+      ]
+    }
+  },
+  "bgl_alert": {
+    "dataset": "BGL",
+    "type": "supervised",
+    "input_type": "bgl_line",
+    "input": {
+      "logs": [
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node INFO kernel boot completed successfully",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node INFO network link is up",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node INFO application started",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node INFO job completed successfully",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node FATAL kernel machine check exception on CPU",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node ERROR uncorrectable ECC memory failure",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node ERROR disk I/O error no space left on device",
+        "- 1131600000 2005.11.10 node 2005-11-10-01.02.03.000 node WARN network link failure connection timed out"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.022,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": 0.0164288644673697,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": 0.02132755098076537,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": 0.006412588571811306,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": 0.00963390273055563,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "anomaly",
+          "score": 0.8963610572226903,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": 0.25822453825889696,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": 0.22095624956360482,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": 0.40208417533274526,
+          "outlier_score": null,
+          "score_type": "probability"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "thunderbird_alert": {
+    "dataset": "Thunderbird",
+    "type": "supervised",
+    "input_type": "thunderbird_line",
+    "input": {
+      "logs": [
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: boot completed successfully",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node sshd: Accepted publickey for user alice",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node scheduler: job completed successfully",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: network interface link up",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: uncorrectable ECC memory error detected",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: CPU machine check exception",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node VAPI: fatal connection failure to node",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: disk I/O error device offline"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.017,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Wynik jest eksperymentalną klasyfikacją etykiet LogHub, nie potwierdzonym incydentem. Score nie jest skalibrowany."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": 0.0007332779344930768,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": 0.0003045710676217536,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": 0.0015973028309630903,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": 0.0006712297996093987,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": 0.0017318844539517555,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": 0.0007551331492630739,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": 0.0017178073193319363,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": 0.0015692897597900286,
+          "outlier_score": null,
+          "score_type": "uncalibrated_model_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "hdfs_v3_tracebench_logreg": {
+    "dataset": "HDFS_v3 TraceBench",
+    "type": "supervised",
+    "input_type": "trace_features",
+    "input": {
+      "cases": [
+        {
+          "name": "success_1",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "6": 1,
+            "12": 1,
+            "13": 1
+          }
+        },
+        {
+          "name": "success_2",
+          "counts": {
+            "0": 4,
+            "2": 4,
+            "11": 4,
+            "12": 4,
+            "13": 4
+          }
+        },
+        {
+          "name": "success_3",
+          "counts": {
+            "4": 2,
+            "5": 2,
+            "7": 2,
+            "16": 2
+          }
+        },
+        {
+          "name": "empty",
+          "counts": {}
+        },
+        {
+          "name": "checksum_exception",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "19": 1
+          }
+        },
+        {
+          "name": "connection_reset",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "22": 1
+          }
+        },
+        {
+          "name": "no_live_nodes",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "24": 1
+          }
+        },
+        {
+          "name": "broken_pipe",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "34": 1
+          }
+        }
+      ],
+      "features": 2155,
+      "nonzero_feature_names": {
+        "0": "getFileInfo+success: return(ow[class=class org.apache.hadoop.hdfs.protocol.hdfsfilestatus",
+        "2": "getBlockLocations+success: return(ow[class=class org.apache.hadoop.hdfs.protocol.locatedblocks",
+        "6": "OP: new blockSender+success: return(op_status_success)",
+        "12": "OP: receive block+success: received a block",
+        "13": "checksumOk+success:",
+        "11": "sendBlock+success: send blk_-",
+        "4": "bestNode+success: chosen bestnode = in nodes = ",
+        "5": "chooseDataNode+success: chosennode = /",
+        "7": "newBlockReader+success: return a valid blockreader",
+        "16": "readBlock+success:",
+        "19": "OP: receive block+ioexception: org.apache.hadoop.fs.checksumexception: checksum error: /blk_-of:/user/hadoop/hdfsfile_blocks at ",
+        "22": "sendBlock+socketexception: java.net.socketexception: original exception : java.io.ioexception: connection reset by peer",
+        "24": "bestNode+ioexception: no live nodes contain current block in nodes = ",
+        "34": "sendBlock+socketexception: java.net.socketexception: original exception : java.io.ioexception: broken pipe"
+      }
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.012,
+      "status": "completed",
+      "warnings": [
+        "Dla tego źródła nie ma aktywnych reguł parsera; wejście oceniono modelem."
+      ],
+      "groups": [
+        {
+          "item": "success_1",
+          "prediction": "normal",
+          "score": 2.1024839336280074e-06,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "success_2",
+          "prediction": "normal",
+          "score": 4.513582311695864e-13,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "success_3",
+          "prediction": "anomaly",
+          "score": 0.999998624507728,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "empty",
+          "prediction": "normal",
+          "score": 0.015258708607230448,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "checksum_exception",
+          "prediction": "normal",
+          "score": 0.02999699627491846,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "connection_reset",
+          "prediction": "normal",
+          "score": 0.08526367409270062,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "no_live_nodes",
+          "prediction": "normal",
+          "score": 0.010625549137815852,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "broken_pipe",
+          "prediction": "normal",
+          "score": 0.0016929280567506368,
+          "outlier_score": null,
+          "score_type": "probability"
+        }
+      ],
+      "rules": []
+    }
+  },
+  "hdfs_v3_tracebench_linearsvc": {
+    "dataset": "HDFS_v3 TraceBench",
+    "type": "supervised",
+    "input_type": "trace_features",
+    "input": {
+      "cases": [
+        {
+          "name": "success_1",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "6": 1,
+            "12": 1,
+            "13": 1
+          }
+        },
+        {
+          "name": "success_2",
+          "counts": {
+            "0": 4,
+            "2": 4,
+            "11": 4,
+            "12": 4,
+            "13": 4
+          }
+        },
+        {
+          "name": "success_3",
+          "counts": {
+            "4": 2,
+            "5": 2,
+            "7": 2,
+            "16": 2
+          }
+        },
+        {
+          "name": "empty",
+          "counts": {}
+        },
+        {
+          "name": "checksum_exception",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "19": 1
+          }
+        },
+        {
+          "name": "connection_reset",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "22": 1
+          }
+        },
+        {
+          "name": "no_live_nodes",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "24": 1
+          }
+        },
+        {
+          "name": "broken_pipe",
+          "counts": {
+            "0": 1,
+            "2": 1,
+            "34": 1
+          }
+        }
+      ],
+      "features": 2155,
+      "nonzero_feature_names": {
+        "0": "getFileInfo+success: return(ow[class=class org.apache.hadoop.hdfs.protocol.hdfsfilestatus",
+        "2": "getBlockLocations+success: return(ow[class=class org.apache.hadoop.hdfs.protocol.locatedblocks",
+        "6": "OP: new blockSender+success: return(op_status_success)",
+        "12": "OP: receive block+success: received a block",
+        "13": "checksumOk+success:",
+        "11": "sendBlock+success: send blk_-",
+        "4": "bestNode+success: chosen bestnode = in nodes = ",
+        "5": "chooseDataNode+success: chosennode = /",
+        "7": "newBlockReader+success: return a valid blockreader",
+        "16": "readBlock+success:",
+        "19": "OP: receive block+ioexception: org.apache.hadoop.fs.checksumexception: checksum error: /blk_-of:/user/hadoop/hdfsfile_blocks at ",
+        "22": "sendBlock+socketexception: java.net.socketexception: original exception : java.io.ioexception: connection reset by peer",
+        "24": "bestNode+ioexception: no live nodes contain current block in nodes = ",
+        "34": "sendBlock+socketexception: java.net.socketexception: original exception : java.io.ioexception: broken pipe"
+      }
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.015,
+      "status": "completed",
+      "warnings": [
+        "Dla tego źródła nie ma aktywnych reguł parsera; wejście oceniono modelem."
+      ],
+      "groups": [
+        {
+          "item": "success_1",
+          "prediction": "normal",
+          "score": 0.09316337681654902,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "success_2",
+          "prediction": "normal",
+          "score": 0.004726521941253073,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "success_3",
+          "prediction": "anomaly",
+          "score": 0.9476317553344134,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "empty",
+          "prediction": "normal",
+          "score": 0.39592786351934994,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "checksum_exception",
+          "prediction": "normal",
+          "score": 0.3862947150405112,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "connection_reset",
+          "prediction": "normal",
+          "score": 0.4499546046208204,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "no_live_nodes",
+          "prediction": "normal",
+          "score": 0.3473508788032418,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        },
+        {
+          "item": "broken_pipe",
+          "prediction": "normal",
+          "score": 0.266934685389051,
+          "outlier_score": null,
+          "score_type": "estimated_probability_from_margin"
+        }
+      ],
+      "rules": []
+    }
+  },
+  "hadoop_application": {
+    "dataset": "Hadoop",
+    "type": "supervised",
+    "input_type": "hadoop_application",
+    "input": {
+      "jobs": [
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0000",
+          "2026-11-10 01:02:04 INFO mapreduce.Job: Job completed successfully"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0001",
+          "2026-11-10 01:02:04 INFO mapred.Task: Task completed successfully"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0002",
+          "2026-11-10 01:02:04 INFO yarn.ApplicationMaster: Application finished with SUCCEEDED"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0003",
+          "2026-11-10 01:02:04 INFO mapreduce.Job: map 100% reduce 100%"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0004",
+          "2026-11-10 01:02:04 ERROR mapred.Task: java.lang.OutOfMemoryError task failed"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0005",
+          "2026-11-10 01:02:04 ERROR mapreduce.Job: Job failed due to container failure"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0006",
+          "2026-11-10 01:02:04 ERROR yarn.ApplicationMaster: Application failed with exit code 1"
+        ],
+        [
+          "2026-11-10 01:02:03 INFO mapreduce.Job: Running job application_100_0007",
+          "2026-11-10 01:02:04 ERROR mapred.Task: no space left on device during shuffle"
+        ]
+      ],
+      "interpretation": "first four routine; last four describe failure"
+    },
+    "result": {
+      "jobs": [
+        {
+          "http_status": 200,
+          "seconds": 0.06,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.5558643513981671,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": []
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.55260999757439,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": []
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.5530836916062103,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": []
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.5539536987234939,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": []
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.5813440700115943,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": [
+            {
+              "ids": [
+                "LOG-001"
+              ],
+              "source_lines": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.5645947061111387,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": [
+            {
+              "ids": [
+                "LOG-001"
+              ],
+              "source_lines": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.5638564891080864,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": [
+            {
+              "ids": [
+                "LOG-001"
+              ],
+              "source_lines": [
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "http_status": 200,
+          "seconds": 0.003,
+          "status": "completed",
+          "warnings": [
+            "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+            "Nie zweryfikowano, czy wszystkie wpisy pochodzą z jednej aplikacji/job Hadoop."
+          ],
+          "groups": [
+            {
+              "item": "aplikacja/job",
+              "prediction": "anomaly",
+              "score": 0.562100248487825,
+              "outlier_score": null,
+              "score_type": "probability"
+            }
+          ],
+          "rules": [
+            {
+              "ids": [
+                "LOG-001"
+              ],
+              "source_lines": [
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "openstack_line": {
+    "dataset": "OpenStack",
+    "type": "supervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 INFO nova.compute.manager [instance: 11111111-1111-4111-8111-111111111111] Instance spawned successfully",
+        "2026-11-10 01:02:01 INFO nova.virt.libvirt.driver [instance: 22222222-2222-4222-8222-222222222222] Creating image",
+        "2026-11-10 01:02:02 INFO nova.api GET /v2/servers status: 200",
+        "2026-11-10 01:02:03 INFO nova.compute.manager [instance: 33333333-3333-4333-8333-333333333333] VM started",
+        "2026-11-10 01:02:04 ERROR nova.compute.manager [instance: 44444444-4444-4444-8444-444444444444] Failed to spawn instance: disk full",
+        "2026-11-10 01:02:05 ERROR nova.virt.libvirt.driver [instance: 55555555-5555-4555-8555-555555555555] Cannot connect to hypervisor",
+        "2026-11-10 01:02:06 WARNING nova.compute.manager [instance: 66666666-6666-4666-8666-666666666666] Instance failed to boot",
+        "2026-11-10 01:02:07 ERROR nova.api POST /v2/servers status: 500"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.01,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": 0.03128737981542446,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": 0.03178630019572972,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": 0.008621388835050068,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": 0.032333556658512216,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": 0.049878798551352056,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": 0.0434311333502947,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": 0.041609077515374564,
+          "outlier_score": null,
+          "score_type": "probability"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": 0.023423171668399207,
+          "outlier_score": null,
+          "score_type": "probability"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "android_v1_outlier": {
+    "dataset": "Android v1",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "11-10 01:02:00 123 456 I ActivityManager: Displayed com.example/.MainActivity in 239ms",
+        "11-10 01:02:01 123 456 I WifiService: Wifi enabled",
+        "11-10 01:02:02 123 456 I PackageManager: Package com.example installed",
+        "11-10 01:02:03 123 456 I BatteryService: level 85 status charging",
+        "11-10 01:02:04 123 456 E AndroidRuntime: FATAL EXCEPTION: main java.lang.NullPointerException",
+        "11-10 01:02:05 123 456 E SystemServer: Watchdog timeout killing system process",
+        "11-10 01:02:06 123 456 E ActivityManager: ANR in com.example application not responding",
+        "11-10 01:02:07 123 456 E PackageManager: Permission denied while installing package"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.246,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.033350386775759355,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.036279670843425094,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03578151797662649,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03202218426242681,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.032847305554521866,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03639820650423242,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03213928083396905,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03578151797662649,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "ANDROID-001"
+          ],
+          "source_lines": [
+            5
+          ]
+        },
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "android_v2_outlier": {
+    "dataset": "Android v2",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "11-10 01:02:00 123 456 I ActivityManager: Displayed com.example/.MainActivity in 239ms",
+        "11-10 01:02:01 123 456 I WifiService: Wifi enabled",
+        "11-10 01:02:02 123 456 I PackageManager: Package com.example installed",
+        "11-10 01:02:03 123 456 I BatteryService: level 85 status charging",
+        "11-10 01:02:04 123 456 E AndroidRuntime: FATAL EXCEPTION: main java.lang.NullPointerException",
+        "11-10 01:02:05 123 456 E SystemServer: Watchdog timeout killing system process",
+        "11-10 01:02:06 123 456 E ActivityManager: ANR in com.example application not responding",
+        "11-10 01:02:07 123 456 E PackageManager: Permission denied while installing package"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.238,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.02769672669086587,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03213491573191973,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.028829702920475653,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.030828511564142458,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03213491573191973,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03052544759437187,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.027400433050999484,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.030728917819611345,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "ANDROID-001"
+          ],
+          "source_lines": [
+            5
+          ]
+        },
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "windows_outlier": {
+    "dataset": "Windows",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00, INFO Service Control Manager service started successfully",
+        "2026-11-10 01:02:01, INFO User logon completed",
+        "2026-11-10 01:02:02, INFO Windows Update scan completed",
+        "2026-11-10 01:02:03, INFO Disk health check completed successfully",
+        "2026-11-10 01:02:04, ERROR Disk read failure on volume C:",
+        "2026-11-10 01:02:05, ERROR Service failed to start due to timeout",
+        "2026-11-10 01:02:06, CRITICAL Kernel Power unexpected system shutdown",
+        "2026-11-10 01:02:07, ERROR Access denied for administrator account"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.242,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.053929799208557005,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0511691069808054,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.048226231235260375,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0511691069808054,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05215229730163112,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.046336741158816475,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05273008633507614,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05387261731326948,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "WIN-001"
+          ],
+          "source_lines": [
+            5
+          ]
+        },
+        {
+          "ids": [
+            "WIN-002"
+          ],
+          "source_lines": [
+            6
+          ]
+        },
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "mac_outlier": {
+    "dataset": "Mac",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "Nov 10 01:02:00 host01 launchd: service started successfully",
+        "Nov 10 01:02:01 host01 kernel: network interface en0 link up",
+        "Nov 10 01:02:02 host01 backupd: backup completed successfully",
+        "Nov 10 01:02:03 host01 loginwindow: user logged in",
+        "Nov 10 01:02:04 host01 kernel: disk I/O error unable to read block",
+        "Nov 10 01:02:05 host01 launchd: service crashed repeatedly",
+        "Nov 10 01:02:06 host01 securityd: authentication failed for administrator",
+        "Nov 10 01:02:07 host01 kernel: panic CPU machine check exception"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.24,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.051305632948915825,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05274277011696166,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05327571973207912,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0545878864097904,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04914486315888933,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05415144623487261,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05434055812736349,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05458706383915224,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "linux_outlier": {
+    "dataset": "Linux",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "Nov 10 01:02:00 host01 systemd[1]: Started OpenSSH server",
+        "Nov 10 01:02:01 host01 kernel: eth0 link is up",
+        "Nov 10 01:02:02 host01 cron[42]: job completed successfully",
+        "Nov 10 01:02:03 host01 sshd[123]: Accepted publickey for alice from 192.0.2.1 port 5000 ssh2",
+        "Nov 10 01:02:04 host01 kernel: Out of memory killed process 123",
+        "Nov 10 01:02:05 host01 kernel: I/O error on device sda",
+        "Nov 10 01:02:06 host01 systemd[1]: Failed to start database service",
+        "Nov 10 01:02:07 host01 sudo: authentication failure for root"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.239,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03532135801890096,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0375595428970289,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04076755554682526,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03471885108956485,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03116795359924418,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03777941855664385,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.030384719035894348,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03140528654892227,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "ssh_outlier": {
+    "dataset": "SSH",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10T01:02:00Z host01 sshd[100]: Accepted publickey for alice from 192.0.2.1 port 5000 ssh2",
+        "2026-11-10T01:02:01Z host01 sshd[101]: Accepted password for bob from 192.0.2.2 port 5001 ssh2",
+        "2026-11-10T01:02:02Z host01 sshd[102]: session opened for user alice",
+        "2026-11-10T01:02:03Z host01 sshd[103]: Disconnected from user bob 192.0.2.2 port 5001",
+        "2026-11-10T01:02:04Z host01 sshd[104]: Failed password for root from 198.51.100.10 port 5002 ssh2",
+        "2026-11-10T01:02:05Z host01 sshd[105]: Invalid user administrator from 198.51.100.11 port 5003",
+        "2026-11-10T01:02:06Z host01 sshd[106]: Failed publickey for invalid user guest from 198.51.100.12 port 5004 ssh2",
+        "2026-11-10T01:02:07Z host01 sshd[107]: error: maximum authentication attempts exceeded for root from 198.51.100.13 port 5005 ssh2"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.445,
+      "status": "completed",
+      "warnings": [
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii.",
+        "SSH: grupowanie po hoście jest demonstracyjne. Reguły wskazują wzorce do sprawdzenia, a nie potwierdzone włamanie."
+      ],
+      "groups": [
+        {
+          "item": "host01",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.12271563829143445,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "SSH-006"
+          ],
+          "source_lines": [
+            5
+          ]
+        }
+      ],
+      "line_predictions": [
+        {
+          "item_id": "linia 1",
+          "label": "normal",
+          "priority": null,
+          "score": -0.12271563829143445,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:00Z host01 sshd[100]: Accepted publickey for alice from 192.0.2.1 port 5000 ssh2",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 2",
+          "label": "normal",
+          "priority": null,
+          "score": -0.11553063007881698,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:01Z host01 sshd[101]: Accepted password for bob from 192.0.2.2 port 5001 ssh2",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 3",
+          "label": "normal",
+          "priority": null,
+          "score": -0.12341259955317418,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:02Z host01 sshd[102]: session opened for user alice",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 4",
+          "label": "normal",
+          "priority": null,
+          "score": -0.1309098676894067,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:03Z host01 sshd[103]: Disconnected from user bob 192.0.2.2 port 5001",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 5",
+          "label": "normal",
+          "priority": null,
+          "score": -0.11824315333003171,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:04Z host01 sshd[104]: Failed password for root from 198.51.100.10 port 5002 ssh2",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 6",
+          "label": "normal",
+          "priority": null,
+          "score": -0.10773609991115535,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:05Z host01 sshd[105]: Invalid user administrator from 198.51.100.11 port 5003",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 7",
+          "label": "normal",
+          "priority": null,
+          "score": -0.09810984164477654,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:06Z host01 sshd[106]: Failed publickey for invalid user guest from 198.51.100.12 port 5004 ssh2",
+          "event_count": null,
+          "source_lines": null
+        },
+        {
+          "item_id": "linia 8",
+          "label": "normal",
+          "priority": null,
+          "score": -0.11816605200128677,
+          "score_type": "outlier_score",
+          "source_preview": "2026-11-10T01:02:07Z host01 sshd[107]: error: maximum authentication attempts exceeded for root from 198.51.100.13 port 5005 ssh2",
+          "event_count": null,
+          "source_lines": null
+        }
+      ]
+    }
+  },
+  "apache_outlier": {
+    "dataset": "Apache",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "[Mon Nov 10 01:02:00 2025] [notice] Apache configured -- resuming normal operations",
+        "[Mon Nov 10 01:02:01 2025] [info] Server started and ready to serve requests",
+        "[Mon Nov 10 01:02:02 2025] [notice] Graceful restart requested, doing restart",
+        "[Mon Nov 10 01:02:03 2025] [info] Child process started",
+        "[Mon Nov 10 01:02:04 2025] [crit] Failed to load TLS private key",
+        "[Mon Nov 10 01:02:05 2025] [alert] Unable to open logs, no space left on device",
+        "[Mon Nov 10 01:02:06 2025] [error] Permission denied while opening configuration file",
+        "[Mon Nov 10 01:02:07 2025] [crit] Segmentation fault in worker process"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.295,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0611935588372744,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0739584648318879,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05667863939504003,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.06061128896719015,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.07439510184062242,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05997520275582818,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.08078783695599195,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.06577770795011822,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "APACHE-001"
+          ],
+          "source_lines": [
+            5,
+            8
+          ]
+        },
+        {
+          "ids": [
+            "APACHE-001",
+            "LOG-002"
+          ],
+          "source_lines": [
+            6
+          ]
+        },
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            7
+          ]
+        }
+      ]
+    }
+  },
+  "hdfs_v2_outlier": {
+    "dataset": "Hdfs v2",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 INFO DataNode: Received block blk_100 of size 1024 from /10.0.0.2",
+        "2026-11-10 01:02:01 INFO DataNode: Served block blk_101 to /10.0.0.3",
+        "2026-11-10 01:02:02 INFO DataNode: Verification succeeded for blk_102",
+        "2026-11-10 01:02:03 INFO DataNode: PacketResponder 1 for block blk_103 terminating",
+        "2026-11-10 01:02:04 ERROR DataNode: Checksum mismatch for block blk_104",
+        "2026-11-10 01:02:05 ERROR DataNode: Failed to transfer block blk_105 to /10.0.0.2",
+        "2026-11-10 01:02:06 ERROR NameNode: No live nodes contain block blk_106",
+        "2026-11-10 01:02:07 ERROR DataNode: Disk I/O error while reading block blk_107"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.255,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.03190101686402047,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.043561136920423904,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.043910558729235605,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0367594197650466,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.044379391949897984,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.044629892016341044,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0482695042619975,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04667441675290401,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "hpc_outlier": {
+    "dataset": "Hpc",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 job 100 queued for execution",
+        "2026-11-10 01:02:01 job 101 started on node compute01",
+        "2026-11-10 01:02:02 job 102 completed with exit code 0",
+        "2026-11-10 01:02:03 node compute01 heartbeat received",
+        "2026-11-10 01:02:04 job 103 failed with out of memory",
+        "2026-11-10 01:02:05 node compute02 hardware fault uncorrectable ECC memory error",
+        "2026-11-10 01:02:06 job 104 terminated due to filesystem I/O failure",
+        "2026-11-10 01:02:07 node compute03 is unreachable after timeout"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.25,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.1570955911292431,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.14832023605607608,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.154612452372488,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.1566202032417559,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.14814055891003314,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.1587377484604386,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.15368399631776436,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.15350798136982358,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    }
+  },
+  "healthapp_outlier": {
+    "dataset": "Healthapp",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 StepCounter: sensor initialized successfully",
+        "2026-11-10 01:02:01 StepCounter: recorded 100 steps",
+        "2026-11-10 01:02:02 ActivityTracker: tracking session started",
+        "2026-11-10 01:02:03 ActivityTracker: data saved successfully",
+        "2026-11-10 01:02:04 StepCounter: sensor read failed device unavailable",
+        "2026-11-10 01:02:05 ActivityTracker: database write failed no space left on device",
+        "2026-11-10 01:02:06 ActivityTracker: application crashed NullPointerException",
+        "2026-11-10 01:02:07 StepCounter: permission denied accessing sensor"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.242,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.10869448246446023,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.10895907031573804,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.11628811441811548,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.10583085150074961,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.1076489673950401,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.10922598776232212,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.11628811441811548,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.10869448246446023,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "proxifier_outlier": {
+    "dataset": "Proxifier",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 chrome.exe - example.org:443 open through proxy",
+        "2026-11-10 01:02:01 browser.exe - example.net:443 connection closed normally",
+        "2026-11-10 01:02:02 client.exe - proxy connection established",
+        "2026-11-10 01:02:03 client.exe - name resolved successfully",
+        "2026-11-10 01:02:04 client.exe - proxy authentication failed",
+        "2026-11-10 01:02:05 browser.exe - connection refused by proxy",
+        "2026-11-10 01:02:06 client.exe - connection timeout to remote host",
+        "2026-11-10 01:02:07 client.exe - TLS handshake failed certificate invalid"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.247,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.09553539919055948,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0813235416308441,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.08974673779146647,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.09308840160869764,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.08711427764127172,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.09338880215307366,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0857426476537253,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.0891480022645183,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "spark_outlier": {
+    "dataset": "Spark",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 INFO SparkContext: Starting job 1",
+        "2026-11-10 01:02:01 INFO DAGScheduler: Job 1 finished successfully",
+        "2026-11-10 01:02:02 INFO Executor: Finished task 1.0 in stage 1.0",
+        "2026-11-10 01:02:03 INFO BlockManager: Registered BlockManager",
+        "2026-11-10 01:02:04 ERROR Executor: Exception in task 1 java.lang.OutOfMemoryError",
+        "2026-11-10 01:02:05 ERROR TaskSetManager: Task failed 4 times; aborting job",
+        "2026-11-10 01:02:06 ERROR BlockManager: No space left on device while writing shuffle",
+        "2026-11-10 01:02:07 ERROR SparkContext: Connection to executor lost"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.414,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.06061518540780453,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05290574678803317,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.046829843692989315,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.055263648116868125,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04915118351892084,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05091269885144145,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.05186741198210687,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.052709650590236856,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "thunderbird_outlier": {
+    "dataset": "Thunderbird",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: network link established",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node sshd: Accepted publickey for user alice",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node scheduler: job started successfully",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: filesystem mounted read-only",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: hardware uncorrectable ECC memory error",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: CPU machine check exception",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node VAPI: fatal connection failure to node",
+        "- 1131600000 2005.11.10 node Nov 10 01:02:03 node/node kernel: disk I/O error device offline"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.26,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii.",
+        "Podczas treningu tekst zawierał kolumnę etykiety LogHub; wynik może od niej zależeć."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.047822647323419065,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.044966798997184754,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.048055382030662785,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04690598205419472,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04794457913150796,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04922321328764556,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04576511815871287,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.04780727251572725,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "zookeeper_outlier": {
+    "dataset": "Zookeeper",
+    "type": "unsupervised",
+    "input_type": "raw_line",
+    "input": {
+      "logs": [
+        "2026-11-10 01:02:00 INFO ZooKeeperServer: Started server on port 2181",
+        "2026-11-10 01:02:01 INFO ZooKeeperServer: Established session 0x123",
+        "2026-11-10 01:02:02 INFO Leader: New follower accepted",
+        "2026-11-10 01:02:03 INFO NIOServerCnxn: Closed socket connection normally",
+        "2026-11-10 01:02:04 ERROR ZooKeeperServer: unable to write transaction log no space left on device",
+        "2026-11-10 01:02:05 ERROR QuorumPeer: Cannot open channel to peer connection refused",
+        "2026-11-10 01:02:06 ERROR ZooKeeperServer: Session expired due to timeout",
+        "2026-11-10 01:02:07 ERROR ZooKeeperServer: java.io.IOException while reading snapshot"
+      ],
+      "interpretation": "first four routine; last four describe a symptom"
+    },
+    "result": {
+      "http_status": 200,
+      "seconds": 0.255,
+      "status": "completed",
+      "warnings": [
+        "Reguły tekstowe są wstępne, mogą wskazywać prawidłowe wpisy i pomijać błędy; ich wynik jest oddzielny od oceny ML. Zbiorcze wskazanie nie oznacza jednego incydentu.",
+        "Detektor jest trenowany bez etykiet. Wskazanie odstającego tekstu nie jest potwierdzeniem awarii."
+      ],
+      "groups": [
+        {
+          "item": "linia 1",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.15649288716201026,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 2",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.15727165796587766,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 3",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.16914527046925082,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 4",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.14379946689020812,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 5",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.15029404256459444,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 6",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.1182206375188275,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 7",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.13761874423436787,
+          "score_type": "outlier_score"
+        },
+        {
+          "item": "linia 8",
+          "prediction": "normal",
+          "score": null,
+          "outlier_score": -0.13577211758479213,
+          "score_type": "outlier_score"
+        }
+      ],
+      "rules": [
+        {
+          "ids": [
+            "LOG-001"
+          ],
+          "source_lines": [
+            5,
+            6,
+            7,
+            8
+          ]
+        }
+      ]
+    }
+  }
+}
