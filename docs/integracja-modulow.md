@@ -1,5 +1,9 @@
 # Integracja JB / JF / HD
 
+Wersja `log-rules-v8` dodaje sześć [adaptacji SigmaHQ](reguly-sigma.md) dla SSH,
+Linux i Apache. Opisy zawierają oryginalne ID, autorów, źródła i ograniczenia.
+Stare identyfikatory i opisy v7 pozostają dostępne do odczytu historii.
+
 ## Działająca ścieżka API i raportowania
 
 1. Dashboard wysyła logi tekstowe do `POST /api/v1/analyze`. Przy imporcie pliku

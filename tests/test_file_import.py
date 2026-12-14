@@ -344,7 +344,7 @@ def test_bgl_zero_interrupt_statistics_only_suppress_the_statistics():
     assert [event.raw for event in result.events] == logs
     assert result.findings[0].rule_ids == ["LOG-001"]
     assert result.findings[0].source_lines == [2, 3, 4, 5, 6]
-    assert result.findings[0].rules_version == "log-rules-v7"
+    assert result.findings[0].rules_version == "log-rules-v8"
 
 
 def test_zero_interrupt_statistics_are_not_suppressed_for_other_sources():

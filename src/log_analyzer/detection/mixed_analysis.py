@@ -15,7 +15,7 @@ from log_analyzer.detection.model_analysis import build_model_analysis
 from log_analyzer.detection.model_registry import get_model_spec, list_models
 from log_analyzer.detection.text_rules import evaluate_text_rules
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
-from log_analyzer.parsing.parser import BGL, HDFS, SSH
+from log_analyzer.parsing.headers import BGL, HDFS, SSH
 
 
 _APACHE = re.compile(r"^\[(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Za-z]{3}\s+\d{1,2} "
@@ -26,7 +26,8 @@ _WINDOWS = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\s*"
 _ANDROID = re.compile(r"^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+"
                       r"\d+\s+\d+\s+[VDIWEF]\s+\S+:")
 _LINUX = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
-                    r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:systemd|crond?|sshd\(pam_unix\))"
+                    r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:systemd|crond?|sshd\(pam_unix\)|"
+                    r"useradd|rsyslogd|syslogd|syslog-ng|init|service|rc)"
                     r"(?:\[\d+\])?:", re.I)
 _MAC = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
                   r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:com\.apple\.\S+|launchd)(?:\[\d+\])?:", re.I)

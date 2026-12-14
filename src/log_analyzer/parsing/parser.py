@@ -10,23 +10,10 @@ from drain3.template_miner_config import TemplateMinerConfig
 
 from log_analyzer.contracts import EventGroup, NormalizedEvent
 from log_analyzer.parsing.addresses import ROLES, extract_addresses
+from log_analyzer.parsing.headers import BGL, HDFS, SSH
 
-HDFS = re.compile(
-    r"^(?P<date>\d{6}) (?P<time>\d{6})(?P<offset>Z|[+-]\d{2}:?\d{2})? (?P<pid>\d+) "
-    r"(?P<level>[A-Z]+) (?P<component>[^:]+): (?P<message>.+)$"
-)
-SSH = re.compile(
-    r"^(?P<date>[A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2}|"
-    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?) "
-    r"(?P<host>\S+) (?P<component>sshd)(?:\[(?P<pid>\d+)\])?: (?P<message>.+)$"
-)
 BLOCK = re.compile(r"blk_-?\d+")
 IP = r"(?:\d{1,3}\.){3}\d{1,3}"
-BGL = re.compile(
-    r"^\S+\s+\d{9,}\s+\d{4}\.\d{2}\.\d{2}\s+(?P<host>\S+)\s+"
-    r"(?P<time>\d{4}-\d{2}-\d{2}-\d{2}\.\d{2}\.\d{2}(?:\.\d+)?)\s+"
-    r"\S+\s+(?P<facility>\S+)\s+(?P<component>\S+)\s+(?P<level>\S+)\s+(?P<message>.+)$"
-)
 HDFS_REPLICATION_TARGETS = re.compile(
     rf"^(BLOCK\* ask {IP}:\d+ to replicate blk_-?\d+ to datanode\(s\))"
     rf"(?:\s+{IP}:\d+)+$"

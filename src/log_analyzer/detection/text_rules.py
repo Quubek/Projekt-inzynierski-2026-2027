@@ -7,8 +7,9 @@ from uuid import NAMESPACE_URL, uuid5
 from log_analyzer.contracts import Finding, NormalizedEvent
 from log_analyzer.detection.catalog import RULE_NAMES, RULES_VERSION, rule_definition
 from log_analyzer.detection.signature_rules import match_signatures
+from log_analyzer.detection.sigma_rules import match_sigma_rules
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
-from log_analyzer.parsing.parser import BGL
+from log_analyzer.parsing.headers import BGL
 
 
 _ERROR_HINT = re.compile(r"\b(?:error|fatal|exception|fail|failed|failure|critical|denied)\b", re.I)
@@ -54,6 +55,7 @@ def _rule_ids(source: str, raw: str, *, include_generic: bool = True) -> tuple[s
     if source in {"apache", "windows", "linux", "android v1", "android v2"} and _NO_SPACE.search(raw):
         ids.append("LOG-002")
     ids.extend(match_signatures(source, raw))
+    ids.extend(match_sigma_rules(source, raw))
     hint_text = _BGL_ZERO_INTERRUPT_STATS.sub("", raw) if source == "bgl" else raw
     if include_generic and not ids and _ERROR_HINT.search(_NO_ERRORS.sub("", hint_text)):
         ids.append("LOG-001")

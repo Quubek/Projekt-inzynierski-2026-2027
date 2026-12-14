@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from log_analyzer.detection.model_registry import get_model_spec
-from log_analyzer.parsing.parser import HDFS
+from log_analyzer.parsing.headers import HDFS
 
 _BGL = re.compile(
     r"^\S+\s+\d{9,}\s+\d{4}\.\d{2}\.\d{2}\s+\S+\s+"
@@ -76,7 +76,10 @@ def detect_model(logs: list[str], log_format: str = "raw") -> dict:
         selected, reason, confidence = "windows_outlier", "Rozpoznano wpisy zdarzeń Windows.", "medium"
     elif "com.apple." in lower or "launchd" in lower:
         selected, reason, confidence = "mac_outlier", "Rozpoznano komponenty macOS.", "medium"
-    elif "systemd" in lower or "kernel:" in lower or " crond" in lower or " cron[" in lower:
+    elif ("systemd" in lower or "kernel:" in lower or " crond" in lower or " cron[" in lower
+          or re.search(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
+                       r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:useradd|rsyslogd|syslogd|syslog-ng|init|service|rc)"
+                       r"(?:\[\d+\])?:", sample, re.M)):
         selected, reason, confidence = "linux_outlier", "Rozpoznano typowe wpisy systemowe Linux.", "medium"
     elif ("hdfs" in lower or re.search(r"\bblk_-?\d+", lower)) and all(
         HDFS.fullmatch(line) for line in logs[:100]

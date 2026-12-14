@@ -1,0 +1,2 @@
+Dec 14 10:00:00 server01 sshd[101]: error: Corrupted MAC on input
+Dec 14 10:00:01 server01 sshd[102]: Accepted publickey for admin from 192.0.2.10 port 5000 ssh2

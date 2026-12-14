@@ -1,0 +1,2 @@
+[Mon Dec 14 10:00:00 2026] [error] __pthread_tpp_change_priority: Assertion `new_prio == -1 || (new_prio >= fifo_min_prio && new_prio <= fifo_max_prio)' failed.
+[Mon Dec 14 10:00:01 2026] [notice] worker started successfully

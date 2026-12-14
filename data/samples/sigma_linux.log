@@ -1,0 +1,5 @@
+Dec 14 10:00:00 server01 useradd[100]: new user: name=testadmin, UID=0, GID=0, home=/root, shell=/bin/bash
+Dec 14 10:00:01 server01 systemd[1]: Stopping firewalld.service - firewalld daemon...
+Dec 14 10:00:02 server01 rsyslogd[200]: imuxsock begins to drop messages from pid 201 due to rate-limiting
+Dec 14 10:00:03 server01 kernel: *** stack smashing detected ***: terminated
+Dec 14 10:00:04 server01 systemd[1]: Started worker.service
