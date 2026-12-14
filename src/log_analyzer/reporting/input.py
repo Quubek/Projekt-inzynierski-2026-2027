@@ -4,8 +4,10 @@ import json
 from collections import Counter
 from dataclasses import dataclass
 
+from log_analyzer.reporting.facts import event_details, report_facts
+
 MAX_REPORT_EVENTS = 20
-MAX_REPORT_INPUT_BYTES = 6000
+MAX_REPORT_INPUT_BYTES = 6500
 
 
 @dataclass(frozen=True)
@@ -25,11 +27,12 @@ def prepare_report_input(events: list[dict], context: dict | None = None) -> Pre
     minimal = [{
         "event_id": event["event_id"], "raw": event["raw"], "host": event.get("host"),
         "timestamp_utc": event.get("timestamp"),
+        "source_line": event.get("source_line"),
         "czas_zrodlowy": event.get("timestamp_local") or event.get("timestamp_raw") or event.get("timestamp"),
     } for event in events]
     payload = {"mode": "full", "total_events": len(events), "omitted_events": 0,
                "metadata_note": "Puste pola czasu lub hosta oznaczają brak wyodrębnienia, nie dowód braku w surowym logu.",
-               "context": context or {}, "events": minimal, "time_facts": {
+               "context": context or {}, "events": minimal, "facts": report_facts(events), "time_facts": {
                    "events_with_source_time": sum(bool(event.get("timestamp_local") or event.get("timestamp_raw") or event.get("timestamp")) for event in events),
                    "events_with_utc": sum(bool(event.get("timestamp")) for event in events),
                }}
@@ -37,10 +40,11 @@ def prepare_report_input(events: list[dict], context: dict | None = None) -> Pre
         return PreparedReportInput(payload, [event["event_id"] for event in events], "full")
 
     # Agregaty obejmują wszystkie źródła. Oryginalne logi pozostają w raporcie i SQLite.
+    details = [event_details(event) for event in events]
     payload.update(mode="aggregated", events=[], omitted_events=len(events), summary={
-        "levels": dict(Counter(event.get("log_level") or "unknown" for event in events)),
+        "levels": dict(Counter(item["level"] for item in details)),
         "event_types": dict(Counter(event.get("event_type") or "other" for event in events)),
-        "components_top_10": dict(Counter(event.get("component") or "unknown" for event in events).most_common(10)),
+        "components_top_10": dict(Counter(item["component"] for item in details).most_common(10)),
         "events_without_utc": sum(not event.get("timestamp") for event in events),
         "hosts_top_10": dict(Counter(event.get("host") or "unknown" for event in events).most_common(10)),
         "events_without_host": sum(not event.get("host") for event in events),
@@ -50,8 +54,25 @@ def prepare_report_input(events: list[dict], context: dict | None = None) -> Pre
     representative = {}
     for index, event in enumerate(events):
         representative.setdefault((event.get("event_type"), event.get("log_level")), index)
-    important = [i for i, event in enumerate(events) if event.get("log_level") in ("ERROR", "FATAL", "WARN")]
-    candidates = dict.fromkeys([0, len(events) - 1, *important, *representative.values(), *range(len(events))])
+    # Najpierw wyjątki i różne rodzaje zdarzeń, dopiero potem kolejne podobne wpisy.
+    exceptions = {}
+    for index, item in enumerate(details):
+        if item["accepted"] or item["session_opened"]:
+            exceptions.setdefault("accepted" if item["accepted"] else "session_opened", index)
+        if item["failed_marker"]:
+            exceptions.setdefault("failed", index)
+        for code in item["hresults"]:
+            exceptions.setdefault(code, index)
+    dominant_examples = {}
+    top_sources = {item["value"] for item in payload["facts"]["source_ips_top_5"]}
+    top_users = {item["value"] for item in payload["facts"]["users_top_5"]}
+    for index, (event, item) in enumerate(zip(events, details)):
+        if event.get("source_ip") in top_sources:
+            dominant_examples.setdefault(("source", event["source_ip"]), index)
+        if item["user"] in top_users:
+            dominant_examples.setdefault(("user", item["user"]), index)
+    important = [i for i, item in enumerate(details) if item["level"] in ("ERROR", "FATAL", "WARN", "WARNING")]
+    candidates = dict.fromkeys([*exceptions.values(), 0, len(events) - 1, *dominant_examples.values(), *representative.values(), *important, *range(len(events))])
     selected = []
     for index in candidates:
         if len(selected) >= MAX_REPORT_EVENTS:

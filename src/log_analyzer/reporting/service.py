@@ -52,6 +52,10 @@ def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = 
         }
     if finding:
         context["finding"] = finding.model_dump(mode="json", exclude={"event_ids", "source_lines", "finding_id", "analysis_id"})
+        context["finding"]["rule_definitions"] = [
+            rule.model_dump(include={"rule_id", "version", "name", "description"})
+            for rule in finding.rule_definitions
+        ]
         context["finding"]["source_lines_preview"] = finding.source_lines[:10]
         context["finding"]["omitted_source_lines"] = max(0, len(finding.source_lines) - 10)
     if findings:

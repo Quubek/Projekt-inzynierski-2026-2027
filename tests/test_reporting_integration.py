@@ -38,6 +38,13 @@ def analyze(backend, log_format="ssh"):
     return response.json()
 
 
+def expanded_answer(client):
+    body = json.loads(client.chat.return_value.message.content)
+    body.pop("obserwacja")
+    body["komentarz_do_obserwacji"] = "Opis dominujących komunikatów i wybranych przykładów."
+    client.chat.return_value.message.content = json.dumps(body)
+
+
 @pytest.mark.parametrize("log_format", ["ssh", "hdfs"])
 def test_analysis_report_history_roundtrip(ollama_client, log_format):
     backend = TestClient(app)
@@ -55,7 +62,7 @@ def test_analysis_report_history_roundtrip(ollama_client, log_format):
     assert report["generation_mode"] == "manual"
     assert report["tresc"]["schema_version"] == 2
     assert len(report["tresc"]["zalecenia"]) == 2
-    assert report["prompt_version"] == "log-report-v6"
+    assert report["prompt_version"] == "log-report-v7"
     assert "wybrano ręcznie" in report["tresc"]["powod_wskazania"]
     assert any("nie została w pełni sprawdzona" in note for note in report["uwagi_weryfikacji"])
     assert any("nie oznacza braku anomalii" in note for note in report["uwagi_weryfikacji"])
@@ -153,6 +160,7 @@ def test_llm_metadata_correction_can_succeed_on_retry(ollama_client):
 
 
 def test_large_text_hint_report_keeps_sources_but_bounds_finding_context(ollama_client):
+    expanded_answer(ollama_client)
     from log_analyzer.contracts import ModelPredictionResponse
     from log_analyzer.detection.model_analysis import build_model_analysis
     from log_analyzer.reporting.service import generate_finding_report
@@ -225,6 +233,7 @@ def test_empty_llm_response_is_a_generator_error_and_is_not_saved(ollama_client)
 
 
 def test_large_group_uses_explicit_aggregation_and_preserves_all_sources(ollama_client):
+    expanded_answer(ollama_client)
     backend = TestClient(app)
     line = "Nov 4 10:14:03 server01 sshd[1234]: Failed password for admin from 192.0.2.10 port 51234 ssh2"
     analysis = backend.post("/api/v1/analyze", json={"log_format": "ssh", "logs": [line] * 21}).json()
@@ -233,11 +242,12 @@ def test_large_group_uses_explicit_aggregation_and_preserves_all_sources(ollama_
     report = response.json()
     assert report["llm_input_mode"] == "aggregated"
     assert report["liczba_zdarzen"] == len(report["event_ids"]) == 21
+    assert len(report["tresc"]["obserwacja"].split("\n\n")) == 3
     assert len(report["tresc"]["kluczowe_zdarzenia"]) == 21
     assert len(report["llm_event_ids"]) + report["llm_omitted_events"] == 21
     ollama_client.chat.assert_called_once()
     assert set(ollama_client.chat.call_args.kwargs["format"]["properties"]) == {
-        "obserwacja", "ograniczenia_oceny", "zalecenia",
+        "komentarz_do_obserwacji", "ograniczenia_oceny", "zalecenia",
     }
 
 

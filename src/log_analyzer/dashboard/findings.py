@@ -24,6 +24,7 @@ from log_analyzer.dashboard.rule_help import render_finding_rules
 from log_analyzer.dashboard.report_flow import prepare_report
 from log_analyzer.detection.catalog import RULE_NAMES, finding_rules, finding_title
 from log_analyzer.detection.finding_order import FINDING_SORT_FIELDS, finding_score_value
+from log_analyzer.detection.rule_metadata import CATEGORIES, category_label
 
 
 _finding_table = components.declare_component("finding_table", path=Path(__file__).parent / "finding_table")
@@ -79,6 +80,7 @@ def _finding_table_row(item: Finding) -> dict:
     return {"id": item.finding_id, "values": [
         PRIORITIES[item.priority], finding_title(item), _source_line_text(item.source_lines),
         item.node or "Nie ustalono", str(len(item.event_ids)), rules, source, _finding_score(item),
+        category_label(item),
     ]}
 
 
@@ -117,6 +119,7 @@ def _finding_details_data(finding: Finding, analysis: AnalysisResponse) -> dict:
         "title": finding_title(finding),
         "priority": PRIORITIES[finding.priority],
         "reason": finding.reason,
+        "category": category_label(finding),
         "provisional": finding.priority_is_provisional,
         "warning": warning,
         "rules": [rule.model_dump() for rule in finding_rules(finding)],
@@ -158,12 +161,15 @@ def render_findings() -> None:
     priority_col, rule_col, search_col = st.columns([1, 1, 2])
     saved = st.session_state.get("saved_finding_filters", {})
     filter_defaults = (("finding_priority", "all"), ("finding_rule", "all"), ("finding_query", ""),
-                       ("finding_date_from", None), ("finding_date_to", None), ("finding_source", "all"))
+                       ("finding_date_from", None), ("finding_date_to", None), ("finding_source", "all"), ("finding_category", "all"))
     for key, default in filter_defaults:
         if key not in st.session_state:
             st.session_state[key] = saved.get(key, default)
     source = st.selectbox("Źródło wskazania", list(FINDING_SOURCE_FILTERS), key="finding_source",
                           format_func=FINDING_SOURCE_FILTERS.get)
+    category = st.selectbox("Kategoria reguły", ["all", *CATEGORIES], key="finding_category",
+                            format_func=lambda value: CATEGORIES.get(value, "Wszystkie"))
+    st.caption("Filtr kategorii dotyczy reguł. Samodzielne predykcje ML nie mają przypisanej kategorii reguły.")
     priority = priority_col.selectbox("Priorytet", ["all", *PRIORITIES], key="finding_priority",
                                       format_func=lambda value: "Wszystkie" if value == "all" else PRIORITIES[value])
     rule = rule_col.selectbox("Reguła", ["all", *RULE_NAMES], key="finding_rule",
@@ -186,6 +192,8 @@ def render_findings() -> None:
         params["query"] = query
     if source != "all":
         params["source"] = source
+    if category != "all":
+        params["category"] = category
     if analysis_id:
         params["analysis_id"] = analysis_id
     if date_from:
@@ -243,6 +251,7 @@ def _render_finding_details(finding: Finding, analysis: AnalysisResponse, *,
     finding_id = finding.finding_id
     st.subheader(finding_title(finding))
     render_priority(finding.priority)
+    st.caption("Kategoria: " + category_label(finding))
     st.text("Analiza źródłowa: " + finding.analysis_id)
     group_ids = finding_groups(finding, event_group_index(analysis.groups))
     st.text("Grupy źródłowe: " + compact_ids(group_ids, 10))

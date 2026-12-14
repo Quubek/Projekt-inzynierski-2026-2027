@@ -8,6 +8,7 @@ from log_analyzer.contracts import Finding, NormalizedEvent
 from log_analyzer.detection.catalog import RULE_NAMES, RULES_VERSION, rule_definition
 from log_analyzer.detection.signature_rules import match_signatures
 from log_analyzer.detection.sigma_rules import match_sigma_rules
+from log_analyzer.detection.soc_rules import match_soc_rules
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
 from log_analyzer.parsing.headers import BGL
 
@@ -56,6 +57,7 @@ def _rule_ids(source: str, raw: str, *, include_generic: bool = True) -> tuple[s
         ids.append("LOG-002")
     ids.extend(match_signatures(source, raw))
     ids.extend(match_sigma_rules(source, raw))
+    ids.extend(match_soc_rules(source, raw))
     hint_text = _BGL_ZERO_INTERRUPT_STATS.sub("", raw) if source == "bgl" else raw
     if include_generic and not ids and _ERROR_HINT.search(_NO_ERRORS.sub("", hint_text)):
         ids.append("LOG-001")

@@ -40,6 +40,7 @@
     <colgroup>
       <col style="width: 18%"><col style="width: 9%"><col style="width: 15%"><col style="width: 6%">
       <col style="width: 9%"><col style="width: 6%"><col style="width: 14%"><col style="width: 9%"><col style="width: 14%">
+      <col style="width: 12%">
     </colgroup>
     <thead></thead>
     <tbody></tbody>
@@ -52,7 +53,7 @@
     const resize = () => send("streamlit:setFrameHeight", {height: Math.ceil(table.getBoundingClientRect().height)});
     const columns = [
       ["Data i godzina + ID analizy", "analysis"], ["Priorytet", "priority"], ["Wskazanie", "title"], ["Nr loga", "source_lines"], ["Węzeł", "node"],
-      ["Zdarzenia", "event_count"], ["Reguły", "rules"], ["Źródło", "source"], ["Ocena ML", "score"]
+      ["Zdarzenia", "event_count"], ["Reguły", "rules"], ["Źródło", "source"], ["Ocena ML", "score"], ["Kategoria", null]
     ];
     let sequence = 0;
     let rowSignature = null;
@@ -105,6 +106,7 @@
         content.append(element("p", details.error, "error"));
       } else {
         content.append(element("h3", details.title), element("p", `Priorytet: ${details.priority}`), element("p", details.reason));
+        if (details.category) content.append(element("p", `Kategoria: ${details.category}`));
         if (details.provisional) content.append(element("p", "Priorytet jest wstępny. Reguły i progi wymagają walidacji; wskazanie nie potwierdza incydentu.", "warning"));
         for (const rule of details.rules) {
           const box = element("details");
@@ -213,6 +215,11 @@
         columns.forEach(([name, field]) => {
           const cell = element("th");
           cell.scope = "col";
+          if (!field) {
+            cell.textContent = name;
+            header.append(cell);
+            return;
+          }
           if (sort_by === field) cell.setAttribute("aria-sort", sort_order === "asc" ? "ascending" : "descending");
           const button = element("button", name + (sort_by === field ? (sort_order === "asc" ? " ▲" : " ▼") : " ↕"));
           button.type = "button";

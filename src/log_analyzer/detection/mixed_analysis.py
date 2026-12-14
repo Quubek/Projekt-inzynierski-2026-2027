@@ -17,6 +17,7 @@ from log_analyzer.detection.text_rules import evaluate_text_rules
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
 from log_analyzer.parsing.headers import BGL, HDFS, SSH
 from log_analyzer.parsing.file_input import remap_analysis_lines
+from log_analyzer.detection.rule_metadata import blocks_model
 
 
 _APACHE = re.compile(r"^\[(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Za-z]{3}\s+\d{1,2} "
@@ -28,7 +29,7 @@ _ANDROID = re.compile(r"^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+"
                       r"\d+\s+\d+\s+[VDIWEF]\s+\S+:")
 _LINUX = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
                     r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:systemd|crond?|sshd\(pam_unix\)|"
-                    r"useradd|rsyslogd|syslogd|syslog-ng|init|service|rc)"
+                     r"useradd|crontab|sudo|rsyslogd|syslogd|syslog-ng|init|service|rc)"
                     r"(?:\[\d+\])?:", re.I)
 _MAC = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
                   r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:com\.apple\.\S+|launchd)(?:\[\d+\])?:", re.I)
@@ -127,7 +128,7 @@ def analyze_mixed(
     for source, members in source_events.items():
         findings.extend(evaluate_text_rules(source, members, analysis_id,
                                             include_generic=source not in {"SSH", "HDFS"}))
-    rule_events = {event_id for finding in findings for event_id in finding.event_ids}
+    rule_events = {event_id for finding in findings if blocks_model(finding.rule_ids) for event_id in finding.event_ids}
     selected: dict[str, list[int]] = defaultdict(list)
     unscored: list[ModelUnscoredItem] = []
     for index, event in enumerate(events):

@@ -193,12 +193,13 @@ def evaluate_ssh(events: list[NormalizedEvent], analysis_id: str) -> list[Findin
         "login_failed", "login_invalid_user", "login_auth_failure",
     }]
     invalid_users = [event for event in failures if event.event_type == "login_invalid_user"]
-    source_key = lambda event: event.parameters.get("source_ip")
+    source_key = lambda event: (event.host, event.parameters["source_ip"]) if event.host and event.parameters.get("source_ip") else None
 
     reported_sources = set()
-    for source, window in _rolling_windows(failures, source_key, SSH_WINDOW_SECONDS):
-        if len(window) >= SSH_FAILURE_BURST_COUNT and source not in reported_sources:
-            reported_sources.add(source)
+    for identity, window in _rolling_windows(failures, source_key, SSH_WINDOW_SECONDS):
+        source = identity[1]
+        if len(window) >= SSH_FAILURE_BURST_COUNT and identity not in reported_sources:
+            reported_sources.add(identity)
             findings.append(_finding(
                 analysis_id, ["SSH-001"], RULE_NAMES["SSH-001"],
                 f"Adres {source} wygenerował {len(window)} nieudanych prób uwierzytelnienia w oknie {SSH_WINDOW_SECONDS} sekund.",
@@ -208,10 +209,11 @@ def evaluate_ssh(events: list[NormalizedEvent], analysis_id: str) -> list[Findin
             ))
 
     reported_sources = set()
-    for source, window in _rolling_windows(failures, source_key, SSH_WINDOW_SECONDS):
+    for identity, window in _rolling_windows(failures, source_key, SSH_WINDOW_SECONDS):
+        source = identity[1]
         users = {event.parameters.get("user") for event in window if event.parameters.get("user")}
-        if len(users) >= SSH_SPRAY_USER_COUNT and source not in reported_sources:
-            reported_sources.add(source)
+        if len(users) >= SSH_SPRAY_USER_COUNT and identity not in reported_sources:
+            reported_sources.add(identity)
             findings.append(_finding(
                 analysis_id, ["SSH-002"], RULE_NAMES["SSH-002"],
                 f"Adres {source} próbował uwierzytelnienia do {len(users)} różnych kont w oknie {SSH_WINDOW_SECONDS} sekund.",
@@ -221,9 +223,10 @@ def evaluate_ssh(events: list[NormalizedEvent], analysis_id: str) -> list[Findin
             ))
 
     reported_sources = set()
-    for source, window in _rolling_windows(invalid_users, source_key, SSH_WINDOW_SECONDS):
-        if len(window) >= SSH_INVALID_USER_COUNT and source not in reported_sources:
-            reported_sources.add(source)
+    for identity, window in _rolling_windows(invalid_users, source_key, SSH_WINDOW_SECONDS):
+        source = identity[1]
+        if len(window) >= SSH_INVALID_USER_COUNT and identity not in reported_sources:
+            reported_sources.add(identity)
             findings.append(_finding(
                 analysis_id, ["SSH-003"], RULE_NAMES["SSH-003"],
                 f"Adres {source} próbował użyć {len(window)} nazw nieistniejących użytkowników w oknie {SSH_WINDOW_SECONDS} sekund.",
@@ -236,7 +239,8 @@ def evaluate_ssh(events: list[NormalizedEvent], analysis_id: str) -> list[Findin
         if event.parameters.get("user", "").casefold() == SSH_ROOT_USER:
             findings.append(_finding(
                 analysis_id, ["SSH-006"], RULE_NAMES["SSH-006"],
-                f"Wykryto próbę uwierzytelnienia konta root z adresu {event.parameters.get('source_ip', 'nieustalonego')}.",
+                ("Udane uwierzytelnienie" if event.event_type == "login_succeeded" else "Nieudane uwierzytelnienie")
+                + f" konta root z adresu {event.parameters.get('source_ip', 'nieustalonego')}. Sprawdź politykę dostępu.",
                 [event], event.host, "medium",
                 {"user": SSH_ROOT_USER, "source_ip": event.parameters.get("source_ip", "unknown"),
                  "result": "success" if event.event_type == "login_succeeded" else "failure"},
@@ -247,9 +251,9 @@ def evaluate_ssh(events: list[NormalizedEvent], analysis_id: str) -> list[Findin
         at, basis = _time(event)
         source = event.parameters.get("source_ip")
         user = event.parameters.get("user")
-        if at is not None and source and user:
-            timed_by_identity[(source, user, basis)].append((at, event))
-    for (source, user, _basis), timed in timed_by_identity.items():
+        if at is not None and event.host and source and user:
+            timed_by_identity[(event.host, source, user, basis)].append((at, event))
+    for (_host, source, user, _basis), timed in timed_by_identity.items():
         timed.sort(key=lambda pair: pair[0])
         for index, (at, event) in enumerate(timed):
             if event.event_type != "login_succeeded":

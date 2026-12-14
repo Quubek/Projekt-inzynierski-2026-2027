@@ -86,12 +86,12 @@ def test_model_only_import_keeps_scope_explicit_model_and_physical_lines(model_a
     assert result["data_scope"] == "complete"
     assert [event["source_line"] for event in result["events"]] == [2, 4]
     assert next(finding for finding in result["findings"] if finding["source"] == "rules")["source_lines"] == [2]
-    assert next(finding for finding in result["findings"] if finding["source"] == "ml")["source_lines"] == [4]
+    assert next(finding for finding in result["findings"] if finding["source"] == "ml")["source_lines"] == [2]
 
 
 @pytest.mark.parametrize("mode", ["model", "mixed"])
 def test_cascade_keeps_physical_lines_for_predictions_and_unscored_items(model_artifacts, monkeypatch, mode):
-    raw = "[Sun Dec 04 04:47:44 2005] [error] [client 192.0.2.1] Directory index forbidden by rule: /srv/www/"
+    raw = "[Sun Dec 04 04:47:44 2005] [crit] [client 192.0.2.1] Directory index forbidden by rule: /srv/www/"
     routine = "[Sun Dec 04 04:47:45 2005] [notice] worker started successfully"
 
     def partial(request):

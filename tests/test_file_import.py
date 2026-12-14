@@ -8,6 +8,7 @@ from log_analyzer.contracts import MAX_LOG_LINES
 from log_analyzer.parsing import file_input
 from log_analyzer.parsing.file_input import FileTooLarge, LogFileReader, LogImportError, MAX_FILE_BYTES
 from log_analyzer.storage import sqlite_repo
+from log_analyzer.detection.catalog import RULES_VERSION
 
 
 CLIENT = TestClient(app)
@@ -209,7 +210,7 @@ def test_model_analysis_routes_only_unmatched_lines_and_preserves_numbers(monkey
         )
 
     monkeypatch.setattr(main, "predict_with_model", predict)
-    logs = ["[notice] disk failure", "[notice] service started", "[notice] unknown"]
+    logs = ["[notice] no listening sockets available", "[notice] service started", "[notice] unknown"]
     response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": logs})
     assert response.status_code == 200
     data = response.json()
@@ -229,7 +230,7 @@ def test_model_analysis_does_not_invoke_model_when_rules_cover_all_lines(monkeyp
         raise AssertionError("Model nie powinien zostać uruchomiony.")
 
     monkeypatch.setattr(main, "predict_with_model", fail_if_called)
-    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": ["disk failure"]})
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": ["no listening sockets available"]})
     assert response.status_code == 200
     assert response.json()["events"][0]["decision_source"] == "rules"
     assert response.json()["detection_status"] == "not_run"
@@ -242,7 +243,7 @@ def test_invalid_bgl_header_does_not_suggest_model_was_run(monkeypatch):
         raise AssertionError("Model nie powinien zostać uruchomiony.")
 
     monkeypatch.setattr(main, "predict_with_model", fail_if_called)
-    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "bgl_alert", "logs": ["disk failure"]})
+    response = CLIENT.post("/api/v1/analyze/model", json={"model_id": "bgl_alert", "logs": ["kernel panic"]})
     assert response.status_code == 200
     result = response.json()
     assert result["detection_status"] == "not_run"
@@ -254,7 +255,7 @@ def test_hadoop_model_keeps_complete_application_context(monkeypatch):
     from log_analyzer.api import main
     from log_analyzer.contracts import ModelPredictionItem, ModelPredictionResponse
 
-    logs = ["application_42 job started", "application_42 task failed", "application_42 retry succeeded"]
+    logs = ["application_42 job started", "application_42 task failed 4 times", "application_42 retry succeeded"]
     received = []
 
     def predict(request):
@@ -300,8 +301,8 @@ def test_model_analysis_rules_ignore_recognized_dataset_labels(monkeypatch, sour
     logs = [label + " " + header + message for label, message in [
         ("FAILURE", "healthy operation"),
         ("-", "healthy operation"),
-        ("FAILURE", "disk failure"),
-        ("-", "disk failure"),
+        ("FAILURE", "kernel panic"),
+        ("-", "kernel panic"),
     ]]
     monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
         model_id=model_id, title="Model", dataset=source, task="alert / brak alertu",
@@ -347,7 +348,7 @@ def test_bgl_zero_interrupt_statistics_only_suppress_the_statistics():
     assert [event.raw for event in result.events] == logs
     assert result.findings[0].rule_ids == ["LOG-001"]
     assert result.findings[0].source_lines == [2, 3, 4, 5, 6]
-    assert result.findings[0].rules_version == "log-rules-v8"
+    assert result.findings[0].rules_version == RULES_VERSION
 
 
 def test_zero_interrupt_statistics_are_not_suppressed_for_other_sources():
@@ -452,15 +453,15 @@ def test_model_only_text_hints_are_separate_and_keep_original_lines(monkeypatch)
             "[Thu Jun 09 06:07:06 2005] [error] Factory error creating channel"]
     monkeypatch.setattr(main, "predict_with_model", lambda request: ModelPredictionResponse(
         model_id=request.model_id, title="Model", dataset="Apache", task="test",
-        training_type="unsupervised", detection_status="completed", input_count=1, predicted_count=1,
+        training_type="unsupervised", detection_status="completed", input_count=len(request.logs), predicted_count=len(request.logs),
         anomaly_count=0, note="Test.", predictions=[
             ModelPredictionItem(item_id=f"linia {i}", label="normal", score_type="outlier_score", score=-0.1)
-            for i in range(1, 2)
+            for i in range(1, len(request.logs) + 1)
         ],
     ))
     result = CLIENT.post("/api/v1/analyze/model", json={"model_id": "apache_outlier", "logs": logs}).json()
     assert all(group["ml_prediction"] == "normal" for group in result["groups"])
-    assert [event["decision_source"] for event in result["events"]] == ["rules", "model", "rules"]
+    assert [event["decision_source"] for event in result["events"]] == ["model", "model", "model"]
     assert result["rules_status"] == "completed"
     finding = result["findings"][0]
     assert finding["source"] == "rules" and finding["rule_ids"] == ["LOG-001"]

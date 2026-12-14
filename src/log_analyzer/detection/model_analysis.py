@@ -12,6 +12,8 @@ from log_analyzer.detection.text_rules import _rule_ids, _rule_text, evaluate_te
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
 from log_analyzer.parsing.parser import parse_bgl_logs
 from log_analyzer.parsing.file_input import remap_analysis_lines
+from log_analyzer.parsing.linux import linux_fields
+from log_analyzer.detection.rule_metadata import blocks_model
 
 
 _ANOMALY_LABELS = {"anomaly", "alert", "failure"}
@@ -26,6 +28,11 @@ _SOURCE_HEADERS = {
 
 
 def _source_metadata(source: str, line: str) -> dict[str, str]:
+    if source.casefold() == "linux":
+        fields = linux_fields(line)
+        if fields:
+            return {"timestamp_raw": fields["time"], "host": fields["host"],
+                    "parameters": {key: fields[key] for key in ("program", "actor", "command") if key in fields}}
     pattern = _SOURCE_HEADERS.get(source.casefold())
     match = pattern.match(line) if pattern else None
     if not match:
@@ -110,7 +117,7 @@ def build_model_analysis(source: str, logs: list[str], prediction: ModelPredicti
 
     rule_findings = evaluate_text_rules(source, events, analysis_id) if inspect_messages else []
     findings.extend(rule_findings)
-    rule_events = {event_id for finding in rule_findings for event_id in finding.event_ids}
+    rule_events = {event_id for finding in rule_findings if blocks_model(finding.rule_ids) for event_id in finding.event_ids}
     model_events = {event_id for group in groups_by_id.values() for event_id in group.event_ids}
     unscored_lines = {line for item in prediction.unscored_items for line in item.source_lines}
     events = [event.model_copy(update={
@@ -137,6 +144,12 @@ def build_model_analysis(source: str, logs: list[str], prediction: ModelPredicti
         selected_model_id=prediction.model_id, selected_model_title=prediction.title,
         data_scope=data_scope,
     )
+    if source.casefold() == "linux" and inspect_messages:
+        command_count = sum("command" in event.parameters for event in events)
+        result.warnings.append(
+            f"Zapisane komendy sudo COMMAND=: {command_count} z {len(events)} wpisów. "
+            "Reguły dotyczące poleceń sprawdzają tylko te zapisy; nie odtwarzają pełnej historii komend."
+        )
     return remap_analysis_lines(result, source_line_numbers)
 
 
@@ -153,7 +166,7 @@ def analyze_model_request(request: ModelPredictionRequest, predictor, *, source_
     logs = request.logs
     indices = [
         index for index, raw in enumerate(logs)
-        if not _rule_ids(spec["dataset"], _rule_text(spec["dataset"], raw))
+        if not blocks_model(_rule_ids(spec["dataset"], _rule_text(spec["dataset"], raw)))
     ]
     if spec["input_type"] in {"hadoop_application", "hdfs_event_sequences", "hdfs_logs"}:
         prediction = predictor(request)

@@ -100,7 +100,7 @@ def test_direct_report_link_opens_detail_and_download(monkeypatch):
     assert not app.exception
     assert app.title[0].value == "Szczegóły raportu"
     assert not app.dataframe and not app.text_input
-    assert len(app.get("download_button")) == 1
+    assert [button.label for button in app.get("download_button")] == ["Pobierz JSON", "Pobierz Markdown"]
     assert [tab.label for tab in app.tabs] == ["Podsumowanie", "Zdarzenia źródłowe", "Dane raportu"]
     assert any("źródłowy log" in element.value for element in app.code)
     assert app.warning

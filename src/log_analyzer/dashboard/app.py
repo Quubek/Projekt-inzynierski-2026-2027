@@ -22,6 +22,7 @@ from log_analyzer.dashboard.presentation import REPORT_KINDS, report_host, short
 from log_analyzer.dashboard.report_findings import render_report_findings, render_report_priority, render_report_rules
 from log_analyzer.dashboard.report_flow import render_report_preview
 from log_analyzer.dashboard.report_notes import render_report_notes
+from log_analyzer.reporting.markdown_export import export_markdown
 
 
 FILTER_DEFAULTS = {
@@ -103,11 +104,16 @@ def render_filters(hosts: list[str]) -> dict:
 
 
 def render_report(report: RaportZdarzen) -> None:
-    title, download = st.columns([3, 1], vertical_alignment="center")
+    title, download, markdown = st.columns([3, 1, 1], vertical_alignment="center")
     title.title("Szczegóły raportu")
     download.download_button(
         "Pobierz JSON", data=report.model_dump_json(indent=2).encode("utf-8"),
         file_name=f"raport-{report.report_id}.json", mime="application/json",
+        width="stretch", on_click="ignore",
+    )
+    markdown.download_button(
+        "Pobierz Markdown", data=export_markdown(report).encode("utf-8"),
+        file_name=f"raport-{report.report_id}.md", mime="text/markdown; charset=utf-8",
         width="stretch", on_click="ignore",
     )
     st.caption(f"ID raportu: {report.report_id}")

@@ -178,11 +178,12 @@ def list_findings(
     sort_by: FindingSortField | None = None,
     sort_order: Literal["asc", "desc"] = "asc",
     source: Literal["rules", "ml"] | None = None,
+    category: Literal["security", "infrastructure", "diagnostic"] | None = None,
 ):
     try:
         return FindingHistory.model_validate(sqlite_repo.pobierz_wykrycia(
             limit=limit, offset=offset, analysis_id=str(analysis_id) if analysis_id else None,
-            priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order, source=source,
+            priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order, source=source, category=category,
         ))
     except (sqlite3.Error, ValueError) as error:
         raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error
@@ -200,6 +201,7 @@ def list_grouped_findings(
     sort_by: FindingSortField | Literal["analysis"] | None = None,
     sort_order: Literal["asc", "desc"] = "asc",
     source: Literal["rules", "ml"] | None = None,
+    category: Literal["security", "infrastructure", "diagnostic"] | None = None,
 ):
     if analysis_date_from and analysis_date_to and analysis_date_from > analysis_date_to:
         raise HTTPException(status_code=422, detail="Data początkowa nie może być późniejsza od końcowej.")
@@ -209,7 +211,7 @@ def list_grouped_findings(
             priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order,
             analysis_date_from=analysis_date_from.isoformat() if analysis_date_from else None,
             analysis_date_to=analysis_date_to.isoformat() if analysis_date_to else None,
-            grouped=True, source=source,
+            grouped=True, source=source, category=category,
         ))
     except (sqlite3.Error, ValueError) as error:
         raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error

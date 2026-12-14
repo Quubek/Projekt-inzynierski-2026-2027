@@ -353,6 +353,15 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
 - Raport można też otworzyć przez adres `?view=report&report_id=IDENTYFIKATOR`.
   Ta sama ścieżka jest używana po generowaniu raportu z analizy.
 - Przycisk **Pobierz JSON** pobiera pełny raport z zachowaniem polskich znaków.
+- **Pobierz Markdown** eksportuje zapisany raport jako UTF-8 `.md`, bez wywoływania
+  Ollamy i bez ponownej detekcji. Obejmuje metadane, priorytet, treść, reguły/modele,
+  fakty o przygotowaniu i pierwszych 20 zachowanych źródeł z jawnym licznikiem.
+  Wszystkie źródła pozostają w JSON. Działa również dla starszych raportów.
+- Katalog reguł ma filtry kategorii, źródła i dostępności. Wersja `log-rules-v9`
+  dodaje sześć reguł Linux i dziewięć opisowych definicji Windows/Sysmon/NET,
+  wymagających przyszłej obsługi źródła. Nie dodano importerów tych źródeł.
+  Wykrycia mają kolumnę i filtr kategorii reguł; samodzielny wynik ML nie ma takiej
+  kategorii. Szczegóły: [reguły SOC](reguly-soc.md).
 - Brak bazy daje pustą historię. Sam odczyt nie tworzy bazy ani raportów.
 
 Czas utworzenia raportu jest oddzielony od czasu zdarzeń. Brakujące dane

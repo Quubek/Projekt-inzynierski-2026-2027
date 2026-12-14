@@ -174,7 +174,7 @@ def test_findings_filter_selects_source_analysis_and_preserves_choice(provenance
     a, b, _, _ = provenance
     page = open_page("findings")
     assert {row["analysis"]["id"] for row in captured_tables["findings"]} == {a.analysis_id, b.analysis_id}
-    assert all(len(row["values"]) == 8 for row in captured_tables["findings"])
+    assert all(len(row["values"]) == 9 for row in captured_tables["findings"])
     page.selectbox(key="finding_analysis_id").set_value(b.analysis_id).run()
     assert page.query_params["analysis_id"] == b.analysis_id
     assert len(captured_tables["findings"]) == 1

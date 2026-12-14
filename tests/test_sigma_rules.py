@@ -141,7 +141,7 @@ def test_api_saves_rule_provenance_and_routes_only_remaining_lines(rule_id, sour
     definition = finding["rule_definitions"][0]
     assert SIGMA_RULES[rule_id].sigma_id in definition["description"]
     assert SIGMA_RULES[rule_id].authors in definition["description"]
-    assert "DRL-1.1" in definition["description"] and definition["version"] == "log-rules-v8"
+    assert "DRL-1.1" in definition["description"] and definition["version"] == catalog.RULES_VERSION
     assert client.get("/api/v1/analyses/" + result["analysis_id"]).json() == result
     assert client.get("/api/v1/findings/" + finding["finding_id"]).json() == finding
 
@@ -170,7 +170,7 @@ def test_grouped_findings_keep_all_source_ids_without_generic_duplicate():
 
 
 def test_catalog_keeps_v7_descriptions_and_saved_sigma_provenance(monkeypatch):
-    assert len(catalog.RULE_NAMES) == 166 and len(SIGMA_RULES) == 6
+    assert len(catalog.RULE_NAMES) == 181 and len(SIGMA_RULES) == 6
     assert "Źródło:" in catalog.rule_definition("SIGMA-SSH-001").description
     assert "wcześniejszej wersji" in catalog.rule_definition("SIGMA-SSH-001", version="log-rules-v7").description
     assert catalog.rule_definition("SIG-01-01", version="log-rules-v7").description == catalog.rule_definition("SIG-01-01").description

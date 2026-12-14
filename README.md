@@ -13,11 +13,14 @@ generuje się ręcznie z wybranej grupy lub wykrycia.
 
 Dashboard Streamlit ma stronę główną z kafelkami i osobne widoki historii
 oraz szczegółów raportu. Udostępnia filtrowanie, podgląd zdarzeń źródłowych
-i pobieranie JSON. Widok analizy przyjmuje tekst lub plik z logami i korzysta
+i pobieranie JSON oraz Markdown. Widok analizy przyjmuje tekst lub plik z logami i korzysta
 z parsera API dla SSH/HDFS. Po parsowaniu można ręcznie wygenerować raport
 z wybranej grupy lub wykrycia i otworzyć go w szczegółach.
 Reguły HDFS/SSH oraz sygnały tekstowe mają osobny widok wykryć z uzasadnieniami i źródłami.
 Priorytety reguł i predykcji modeli są wstępne.
+Katalog rozdziela bezpieczeństwo, infrastrukturę i diagnostykę. Definicje Windows
+Security, Sysmon i NET wymagające obsługi źródła nie są wykonywane.
+[Reguły SOC, wymagane dane i eksport Markdown](docs/reguly-soc.md).
 Widok oceny modeli prezentuje katalog dostępnych modeli z zapisanymi metrykami
 oraz, jeśli istnieją, wyniki eksperymentów z macierzą pomyłek, oznaczając
 wyniki z danych syntetycznych.
@@ -145,7 +148,6 @@ Weryfikacja obejmie testy API, parsowania, zapisu i eksportu, porównanie skutec
 
 ## Możliwe rozszerzenia
 
-- Eksport raportów do PDF.
 - Integracja z demonstracyjnym środowiskiem SIEM.
 - Obsługa kolejnych rodzajów logów.
 

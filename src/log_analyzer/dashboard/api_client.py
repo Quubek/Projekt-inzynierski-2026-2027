@@ -129,7 +129,7 @@ class ReportsApi:
         try:
             return RaportZdarzen.model_validate(self._request(
                 "POST", f"/api/v1/analyses/{analysis_id}/reports",
-                payload=payload, timeout=150.0,
+                payload=payload, timeout=510.0,
             ))
         except ValidationError as error:
             raise ReportsApiError("Wygenerowany raport nie ma wymaganej struktury.") from error

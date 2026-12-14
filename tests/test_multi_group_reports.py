@@ -15,6 +15,7 @@ from log_analyzer.dashboard.api_client import ReportsApi
 from log_analyzer.reporting import ollama_klient
 from log_analyzer.storage import sqlite_repo
 from test_hdfs_rules import line
+from test_reporting_integration import expanded_answer
 
 
 APP = Path(__file__).resolve().parents[1] / "src/log_analyzer/dashboard/app.py"
@@ -112,6 +113,7 @@ def test_partial_host_information_is_preserved_and_searchable(llm):
 
 
 def test_many_selected_groups_keep_all_metadata_and_explicit_aggregation(llm):
+    expanded_answer(llm)
     backend = TestClient(app)
     result = backend.post("/api/v1/analyze", json={"logs": [
         line(f"Received block blk_{index} of size 100 from /10.0.0.1") for index in range(30)

@@ -8,6 +8,7 @@ from typing import Literal
 from log_analyzer.contracts import Finding
 from log_analyzer.detection.finding_order import FINDING_SORT_FIELDS, FindingSortField, finding_sort_value
 from log_analyzer.reporting.metadata import event_group_index, finding_groups, priority_summary
+from log_analyzer.detection.rule_metadata import finding_categories, CATEGORIES
 
 
 KATALOG_PROJEKTU = Path(__file__).resolve().parents[3]
@@ -85,11 +86,13 @@ def pobierz_analize(analysis_id: str) -> str | None:
 def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rule_id=None, query=None,
                      sort_by: FindingSortField | Literal["analysis"] | None = None, sort_order: str = "asc",
                      analysis_date_from: str | None = None, analysis_date_to: str | None = None,
-                     grouped: bool = False, source=None) -> dict:
+                     grouped: bool = False, source=None, category=None) -> dict:
     if sort_by is not None and sort_by not in FINDING_SORT_FIELDS and not (grouped and sort_by == "analysis"):
         raise ValueError("Nieznana kolumna sortowania.")
     if sort_order not in {"asc", "desc"}:
         raise ValueError("Nieznany kierunek sortowania.")
+    if category is not None and category not in CATEGORIES:
+        raise ValueError("Nieznana kategoria reguły.")
     result = {"groups" if grouped else "findings": [], "total": 0, "limit": limit, "offset": offset}
     if not grouped:
         result["origins"] = {}
@@ -113,6 +116,11 @@ def pobierz_wykrycia(*, limit=25, offset=0, analysis_id=None, priority=None, rul
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='wykrycia'").fetchone():
             return result
         connection.execute("BEGIN")
+        if category:
+            connection.create_function("has_rule_category", 2,
+                lambda raw, selected: int(selected in finding_categories(Finding.model_validate_json(raw))), deterministic=True)
+            conditions.append("has_rule_category(finding_json, ?) = 1")
+            params.append(category)
         has_analyses = None
         if grouped or analysis_date_from or analysis_date_to:
             has_analyses = connection.execute(

@@ -86,9 +86,48 @@ i Zalecane sprawdzenia. Nagłówki i numerację zapewnia aplikacja, a nie tekst 
 Lista `kluczowe_zdarzenia` nadal powstaje z oryginalnych logów w Pythonie.
 
 Instrukcja systemowa jest w `src/log_analyzer/reporting/prompt.py`.
-Logi są przesyłane osobno jako dane użytkownika, a model otrzymuje schemat trzech pól:
-`obserwacja`, `ograniczenia_oceny` i `zalecenia`.
+Logi są przesyłane osobno jako dane użytkownika. Dla małych paczek model otrzymuje
+schemat pól `obserwacja`, `ograniczenia_oceny` i `zalecenia`; dla dużych pierwsze
+pole zastępuje `komentarz_do_obserwacji`, łączony z faktami przez aplikację.
 Nowe raporty zapisują `prompt_version` i `llm_model`, ułatwiając porównanie wyników.
+
+Od wersji prompta `log-report-v7` obserwacja dużego zakresu opisuje w trzech
+akapitach skalę danych, dominujące wzorce i ważne wyjątki. Dla małych paczek
+pozostaje krótsza. Liczniki dotyczą wpisów, a nie liczby niezależnych prób
+logowania lub incydentów. Są wyliczane przez aplikację i włączane do obserwacji;
+dashboard nie dodaje osobnej sekcji faktów.
+
+Dla ponad 20 wpisów `observation.py` składa zakres, statystyki i potwierdzone
+przykłady w trzy akapity. Ollama zwraca `komentarz_do_obserwacji`, ograniczenia
+i zalecenia. Komentarz jest włączany do akapitu o wzorcach, a publiczne pole
+`tresc.obserwacja` pozostaje tekstem. Dzięki temu model nie przepisuje liczników
+ani adresów. Nie ograniczamy długości akapitów gramatyką JSON, która mogłaby
+uciąć zdanie; krótka forma komentarza wynika z instrukcji i kontroli formatu.
+Małe paczki nadal otrzymują obserwację bezpośrednio od LLM. Raporty historyczne
+nie są regenerowane ani nadpisywane.
+
+Model otrzymuje statystyki całego wyboru, zestawienia najczęstszych kont i adresów
+oraz do 20 oryginalnych przykładów w budżecie 6500 bajtów. Wybór przykładów
+uwzględnia udane uwierzytelnienie, otwarcie sesji i różne kody HRESULT przed
+kolejnymi podobnymi wpisami. Dla źródła Windows CBS/CSI poziom komunikatu
+i komponent mogą zostać odczytane z surowego wpisu do statystyk raportu;
+nie zmienia to zapisanej analizy ani decyzji modelu ML.
+
+Oprócz wybranych kontroli czasu i hosta generator sprawdza zaprzeczanie obecnym
+w danych udanym uwierzytelnieniom SSH, ich pominięcie w obserwacji i wybrane
+formy błędnego podania ich liczby. Pierwsza sprzeczność powoduje jedną próbę
+poprawy z przekazaniem wcześniejszej odpowiedzi; ponowna blokuje zapis raportu.
+To ograniczone kontrole wybranych sformułowań, nie pełna weryfikacja semantyczna.
+Nowe raporty zapisują zakres `selected_fact_checks`, a stare zachowują swój zakres.
+W raportach CBS/CSI kontrolowane jest również wybrane zaprzeczanie obecnym
+niepowodzeniom Failed/HRESULT oraz całkowite pominięcie ich w obserwacji.
+Kontrole obejmują także wybrane zaprzeczenia roku obecnego w źródłowej dacie
+i wybrane jawne pary „adres IP (liczba wpisów)”. Komentarz dużej paczki nie
+może powielać cyfr i absolutnych uogólnień; liczbowe fakty dodaje aplikacja.
+
+Dłuższy opis może powstawać wolniej na sprzęcie z częściowym użyciem CPU.
+Generator ma limit 2048 tokenów odpowiedzi i 240 sekund na pojedyncze wywołanie.
+Dashboard czeka do 510 sekund, uwzględniając jedną ewentualną próbę poprawy.
 Temperatura pozostaje 0.1, kontekst 8192, a model to `qwen3:4b-instruct`.
 
 Prompt `log-report-v6` przekazuje też wyliczoną liczbę wpisów z czasem źródłowym,

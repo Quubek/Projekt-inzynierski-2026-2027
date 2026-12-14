@@ -316,7 +316,7 @@ def test_finding_table_preserves_separate_columns():
     row = findings_dashboard._finding_table_row(finding)
     assert row["id"] == "f1"
     assert row["values"][1:6] == ["Przykład", "7", "host", "1", "Brak"]
-    assert len(row["values"]) == 8
+    assert len(row["values"]) == 9
 
 
 def test_finding_table_passes_group_dates_and_continuation(monkeypatch):

@@ -27,7 +27,7 @@ def render_rule_legend() -> None:
         st.subheader("Jak działają reguły?")
         st.write("Reguły sprawdzają określone wzorce zdarzeń i ich powtarzalność. "
                  "Dopasowanie wskazuje zachowanie wymagające sprawdzenia — nie potwierdza ataku ani awarii.")
-        st.caption("Katalog opisuje warunki aktywnych reguł HDFS i SSH. Progi są demonstracyjne. "
+        st.caption("Katalog rozdziela bezpieczeństwo, infrastrukturę i diagnostykę. Definicje wymagające obsługi źródła nie są wykonywane. Progi są demonstracyjne. "
                    "W szczegółach wykrycia i raportu znajdziesz opis reguły użytej podczas analizy.")
         st.button("Przeglądaj reguły", key="open_rule_catalog", width="stretch",
                   on_click=navigate, args=("rules",))

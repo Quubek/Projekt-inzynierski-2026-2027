@@ -78,7 +78,7 @@ def detect_model(logs: list[str], log_format: str = "raw") -> dict:
         selected, reason, confidence = "mac_outlier", "Rozpoznano komponenty macOS.", "medium"
     elif ("systemd" in lower or "kernel:" in lower or " crond" in lower or " cron[" in lower
           or re.search(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+"
-                       r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:useradd|rsyslogd|syslogd|syslog-ng|init|service|rc)"
+                       r"\d{2}:\d{2}:\d{2}\s+\S+\s+(?:useradd|crontab|sudo|rsyslogd|syslogd|syslog-ng|init|service|rc)"
                        r"(?:\[\d+\])?:", sample, re.M)):
         selected, reason, confidence = "linux_outlier", "Rozpoznano typowe wpisy systemowe Linux.", "medium"
     elif ("hdfs" in lower or re.search(r"\bblk_-?\d+", lower)) and all(

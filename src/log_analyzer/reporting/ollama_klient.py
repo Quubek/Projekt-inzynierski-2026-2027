@@ -11,7 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from log_analyzer.contracts import ReportPreparation, ReportText, RaportZdarzen, UstrukturyzowanaTrescRaportu
 from log_analyzer.reporting.input import prepare_report_input
-from log_analyzer.reporting.prompt import PROMPT_VERSION, REPORT_MODEL, REPORT_SYSTEM_PROMPT
+from log_analyzer.reporting.prompt import (
+    PROMPT_VERSION, REPORT_MODEL, REPORT_SYSTEM_PROMPT, SSH_REPORT_INSTRUCTIONS, WINDOWS_REPORT_INSTRUCTIONS,
+)
+from log_analyzer.reporting.validation import observation_conflict
+from log_analyzer.reporting.observation import compose_observation
 from log_analyzer.storage.sqlite_repo import (
     inicjalizuj_baze,
     pobierz_raport,
@@ -21,8 +25,16 @@ from log_analyzer.storage.sqlite_repo import (
 class OpisModelu(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    obserwacja: ReportText
+    obserwacja: ReportText = Field(description="Fakty, wzorce i istotne wyjątki. Dla dużego zakresu trzy akapity oddzielone pustą linią.")
     ograniczenia_oceny: list[ReportText] = Field(max_length=5)
+    zalecenia: list[ReportText] = Field(min_length=2, max_length=3)
+
+
+class RozwinietyOpisModelu(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    komentarz_do_obserwacji: ReportText = Field(description="Dwa lub trzy krótkie zdania o charakterze komunikatów. Bez powtarzania liczb, czasu, kont, adresów i identyfikatorów; aplikacja wstawi te fakty.")
+    ograniczenia_oceny: list[ReportText] = Field(max_length=3)
     zalecenia: list[ReportText] = Field(min_length=2, max_length=3)
 
 
@@ -82,7 +94,7 @@ def _metadata_conflict(content: OpisModelu, events: list[dict]) -> str | None:
         return "Każde zdarzenie ma wyodrębnionego hosta; nie twierdź, że brakuje hosta."
     if not any(event.get("timestamp") for event in events) and _SOURCE_TIME_IS_UTC.search(text):
         return "Nie ustalono czasu UTC; nie przypisuj czasu źródłowego do UTC."
-    return None
+    return observation_conflict(content.obserwacja, content.ograniczenia_oceny, events)
 
 
 def generuj_opis_zdarzen(zdarzenia: list[dict], *, context: dict | None = None) -> UstrukturyzowanaTrescRaportu:
@@ -92,15 +104,29 @@ def generuj_opis_zdarzen(zdarzenia: list[dict], *, context: dict | None = None) 
     prepared = prepare_report_input(zdarzenia, context)
     dane_zdarzen = json.dumps(prepared.payload, ensure_ascii=False, separators=(",", ":"))
 
-    schemat = OpisModelu.model_json_schema()
+    expanded = len(zdarzenia) > 20
+    response_model = RozwinietyOpisModelu if expanded else OpisModelu
+    schemat = response_model.model_json_schema()
+    instructions = REPORT_SYSTEM_PROMPT
+    if prepared.payload["facts"].get("ssh"):
+        instructions += SSH_REPORT_INSTRUCTIONS
+    if prepared.payload["facts"].get("source_family"):
+        instructions += WINDOWS_REPORT_INSTRUCTIONS
     prompt = (
-        REPORT_SYSTEM_PROMPT + _metadata_instructions(zdarzenia) + "\nSchemat JSON odpowiedzi:\n"
+        instructions + _metadata_instructions(zdarzenia) + "\nSchemat JSON odpowiedzi:\n"
         + json.dumps(schemat, ensure_ascii=False)
         )
+    if expanded:
+        prompt += ("\nDLA TEGO DUŻEGO ZAKRESU: nie pisz całej obserwacji. Aplikacja wstawi do niej zakres, "
+                   "dokładne liczniki, konta, adresy i ważne wyjątki ze źródłami w trzech akapitach. "
+                   "Zwróć tylko komentarz_do_obserwacji: dwa lub trzy krótkie zdania o rodzajach komunikatów, "
+                   "bez liczb, identyfikatorów, kont, czasu i IP. Nie powtarzaj statystyk. "
+                   "Nie uogólniaj na wszystkie wpisy i nie potwierdzaj ataku. "
+                   "Ograniczenia: najwyżej trzy istotne kwestie. Zalecenia: dwie lub trzy konkretne czynności.")
 
     client = Client(
         host=os.getenv("OLLAMA_URL", "http://localhost:11434"),
-        timeout=120.0,
+        timeout=240.0,
     )
 
     correction = None
@@ -120,13 +146,21 @@ def generuj_opis_zdarzen(zdarzenia: list[dict], *, context: dict | None = None) 
             messages=messages,
             format=schemat,
             stream=False,
-            options={"num_ctx": 8192, "temperature": 0.1},
+            options={"num_ctx": 8192, "num_predict": 2048, "temperature": 0.1},
         )
         opis = response.message.content
         if not opis or not opis.strip():
             raise EmptyModelOutputError("Model zwrócił pustą odpowiedź.")
-        content = OpisModelu.model_validate_json(opis)
+        parsed = response_model.model_validate_json(opis)
+        content = (OpisModelu(obserwacja=compose_observation(zdarzenia, parsed.komentarz_do_obserwacji),
+                             ograniczenia_oceny=parsed.ograniczenia_oceny, zalecenia=parsed.zalecenia)
+                   if expanded else parsed)
         correction = _metadata_conflict(content, zdarzenia)
+        if expanded and not correction:
+            if re.search(r"\d|\b(?:wszystkie|każdy|każda|wyłącznie)\b", parsed.komentarz_do_obserwacji, re.I):
+                correction = ("Pole komentarz_do_obserwacji ma zawierać tylko dwa lub trzy zdania o rodzajach komunikatów. "
+                              "Usuń z tego pola cyfry, kody i uogólnienia 'wszystkie/każdy/wyłącznie'. "
+                              "Dokładne fakty wstawi aplikacja. Nie zmieniaj poprawnych zaleceń i ograniczeń.")
         if correction is None:
             break
         previous_output = opis
@@ -178,7 +212,7 @@ def generuj_raport(zdarzenia: list[dict], *, context: dict | None = None) -> Rap
     source_times = sum(bool(event.get("timestamp_local") or event.get("timestamp_raw") or event.get("timestamp")) for event in zdarzenia)
     uwagi = [
         "Treść LLM nie została w pełni sprawdzona pod kątem zgodności z logami; sprawdź ją ze źródłami.",
-        "Automatycznie sprawdzono tylko wybrane sprzeczności dotyczące wyodrębnionego czasu i hosta; nie jest to pełna weryfikacja treści.",
+        "Automatycznie sprawdzono tylko wybrane sprzeczności dotyczące czasu, hosta, udanych uwierzytelnień SSH i niepowodzeń CBS/CSI; nie jest to pełna weryfikacja treści.",
         f"Czas źródłowy wyodrębniono do metadanych dla {source_times} z {len(zdarzenia)} zdarzeń; czas UTC ustalono dla {len(czasy)}. Brak wyodrębnienia czasu lub hosta nie oznacza ich braku w surowym logu.",
         "Powód wskazania pochodzi z danych analizy lub ręcznego wyboru, nie z odpowiedzi LLM.",
     ]
@@ -211,6 +245,7 @@ def generuj_raport(zdarzenia: list[dict], *, context: dict | None = None) -> Rap
         prompt_version=PROMPT_VERSION, llm_model=REPORT_MODEL,
         uwagi_weryfikacji=uwagi,
         preparation=ReportPreparation(
+            validation_scope="selected_fact_checks",
             events_with_source_time=source_times, events_with_utc=len(czasy),
             events_with_host=sum(bool(event.get("host")) for event in zdarzenia),
             events_without_timezone=sum(

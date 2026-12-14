@@ -192,6 +192,12 @@ class RuleDefinition(BaseModel):
     version: str
     name: str
     description: str
+    category: Literal["security", "infrastructure", "diagnostic"] | None = None
+    log_sources: list[str] = Field(default_factory=list)
+    availability: Literal["active", "requires_source"] | None = None
+    required_fields: list[str] = Field(default_factory=list)
+    false_positives: str | None = None
+    origin: str | None = None
 
 
 class Finding(BaseModel):
@@ -344,7 +350,7 @@ class ReportPreparation(BaseModel):
     events_with_host: int = Field(ge=0)
     events_without_timezone: int = Field(ge=0)
     data_scope: Literal["unknown", "sample", "complete"] = "unknown"
-    validation_scope: Literal["selected_metadata_checks"] = "selected_metadata_checks"
+    validation_scope: Literal["selected_metadata_checks", "selected_fact_checks"] = "selected_metadata_checks"
 
 
 class RaportZdarzen(BaseModel):
