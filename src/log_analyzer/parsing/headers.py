@@ -9,7 +9,7 @@ HDFS = re.compile(
 )
 SSH = re.compile(
     r"^(?P<date>[A-Z][a-z]{2}\s+\d{1,2} \d{2}:\d{2}:\d{2}|"
-    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?) "
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?) "
     r"(?P<host>\S+) (?P<component>sshd)(?:\[(?P<pid>\d+)\])?: (?P<message>.+)$"
 )
 BGL = re.compile(

@@ -7,6 +7,7 @@ grupowanie HDFS po BlockID są dostępne w pierwszej wersji API.
 Modele detekcji z katalogu `models/` są dostępne przez API; raporty LLM
 generuje się ręcznie z wybranej grupy lub wykrycia.
 [Uruchomienie API i dashboardu](docs/uruchomienie-dashboardu.md).
+[Kontrakt API JB, limity i weryfikacja](docs/api-jb.md).
 
 ## Historia raportów — dashboard JF
 
@@ -15,7 +16,7 @@ oraz szczegółów raportu. Udostępnia filtrowanie, podgląd zdarzeń źródło
 i pobieranie JSON. Widok analizy przyjmuje tekst lub plik z logami i korzysta
 z parsera API dla SSH/HDFS. Po parsowaniu można ręcznie wygenerować raport
 z wybranej grupy lub wykrycia i otworzyć go w szczegółach.
-Dodano trzy reguły HDFS oraz osobny widok wykryć z uzasadnieniami i źródłami.
+Reguły HDFS/SSH oraz sygnały tekstowe mają osobny widok wykryć z uzasadnieniami i źródłami.
 Priorytety reguł i predykcji modeli są wstępne.
 Widok oceny modeli prezentuje katalog dostępnych modeli z zapisanymi metrykami
 oraz, jeśli istnieją, wyniki eksperymentów z macierzą pomyłek, oznaczając

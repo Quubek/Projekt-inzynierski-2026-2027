@@ -4,8 +4,9 @@ import httpx
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GroupedFindingHistory, ModelCatalogResponse,
-    MixedAnalyzeRequest, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest, RaportZdarzen, ReportHistory,
+    AnalysisHistory, AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory,
+    GroupedFindingHistory, MixedAnalyzeRequest, ModelCatalogResponse,
+    ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest, RaportZdarzen, ReportHistory,
 )
 
 
@@ -119,9 +120,11 @@ class ReportsApi:
             raise ReportsApiError("Odpowiedź detektora formatu nie jest zgodna ze strukturą API.") from error
 
     def generate_report(self, analysis_id: str, group_id: str | None = None, *, finding_id: str | None = None,
-                        group_ids: list[str] | None = None) -> RaportZdarzen:
+                        group_ids: list[str] | None = None, finding_ids: list[str] | None = None,
+                        event_ids: list[str] | None = None) -> RaportZdarzen:
         payload = {key: value for key, value in {
             "group_id": group_id, "group_ids": group_ids, "finding_id": finding_id,
+            "finding_ids": finding_ids, "event_ids": event_ids,
         }.items() if value is not None}
         try:
             return RaportZdarzen.model_validate(self._request(
@@ -148,6 +151,12 @@ class ReportsApi:
             return GroupedFindingHistory.model_validate(self._request("GET", "/api/v1/findings/grouped", params=params))
         except ValidationError as error:
             raise ReportsApiError("Lista grup wykryć nie ma wymaganej struktury.") from error
+
+    def analyses(self, **params) -> AnalysisHistory:
+        try:
+            return AnalysisHistory.model_validate(self._request("GET", "/api/v1/analyses", params=params))
+        except ValidationError as error:
+            raise ReportsApiError("Lista analiz nie ma wymaganej struktury.") from error
 
     def finding(self, finding_id: str) -> Finding:
         try:

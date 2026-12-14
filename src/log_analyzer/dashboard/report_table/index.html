@@ -29,8 +29,8 @@
   <p class="message" role="status" hidden></p>
   <table aria-label="Historia raportów">
     <colgroup>
-      <col style="width: 18%"><col style="width: 18%"><col style="width: 10%">
-      <col style="width: 42%"><col style="width: 12%">
+      <col style="width: 15%"><col style="width: 12%"><col style="width: 8%">
+      <col style="width: 30%"><col style="width: 8%"><col style="width: 15%"><col style="width: 12%">
     </colgroup>
     <thead></thead>
     <tbody></tbody>
@@ -39,7 +39,9 @@
     const send = (type, extra = {}) => window.parent.postMessage(
       {isStreamlitMessage: true, type, ...extra}, "*"
     );
-    const headers = ["Utworzono (UTC)", "Host", "Zdarzenia", "Podsumowanie", "ID"];
+    const headers = ["Utworzono (UTC)", "Host", "Zdarzenia", "Podsumowanie", "ID", "Priorytet wskazań", "Rodzaj raportu"];
+    const priorityRanks = {critical: 0, high: 1, medium: 2, low: 3, unassessed: 4};
+    const priorityColors = {critical: "#fb7185", high: "#fb923c", medium: "#facc15", low: "#38bdf8", unassessed: "#94a3b8"};
     const table = document.querySelector("table");
     const search = document.querySelector("input");
     const message = document.querySelector(".message");
@@ -58,8 +60,8 @@
       visibleRows = rows.filter(row => row.values.some(value => text(value).toLocaleLowerCase("pl").includes(query)));
       if (sortColumn !== null) {
         visibleRows.sort((a, b) => {
-          const x = sortColumn === 0 ? a.timestamp : a.values[sortColumn];
-          const y = sortColumn === 0 ? b.timestamp : b.values[sortColumn];
+          const x = sortColumn === 0 ? a.timestamp : sortColumn === 5 ? (priorityRanks[a.priority] ?? 5) : a.values[sortColumn];
+          const y = sortColumn === 0 ? b.timestamp : sortColumn === 5 ? (priorityRanks[b.priority] ?? 5) : b.values[sortColumn];
           if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
           const result = typeof x === "number" && typeof y === "number"
             ? x - y : text(x).localeCompare(text(y), "pl", {numeric: true});
@@ -100,6 +102,11 @@
             summary.textContent = valueText;
             summary.title = valueText;
             cell.append(summary);
+          } else if (index === 5) {
+            cell.textContent = valueText;
+            cell.style.color = priorityColors[item.priority] || "#94a3b8";
+            cell.style.fontWeight = "700";
+            cell.title = "Najwyższy wstępny priorytet wskazań zapisanych w raporcie; nie jest oceną LLM.";
           } else {
             cell.textContent = valueText;
           }

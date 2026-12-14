@@ -12,11 +12,12 @@ from fastapi.testclient import TestClient
 from streamlit.testing.v1 import AppTest
 
 from log_analyzer.api.main import app
-from log_analyzer.contracts import AnalysisResponse, Finding, FindingAnalysisGroup, GroupedFindingHistory
+from log_analyzer.contracts import AnalysisHistory, AnalysisResponse, Finding, FindingAnalysisGroup, GroupedFindingHistory
 from log_analyzer.dashboard import api_client, findings as findings_dashboard
 from log_analyzer.dashboard.api_client import ReportsApi
 from log_analyzer.reporting import ollama_klient
 from log_analyzer.storage import sqlite_repo
+from test_report_history import make_report
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,9 +86,10 @@ def test_findings_list_detail_and_report_roundtrip(connected_api, monkeypatch):
     assert not page.exception and not page.error
     assert "reguły" in page.warning[0].value.casefold()
     assert WARN in page.code[0].value
-    page.button(key="generate_finding_report").click().run()
+    page.button(key="prepare_finding_report").click().run()
     assert not page.exception and not page.error
-    page.button(key="open_finding_report").click().run()
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception and page.title[0].value == "Szczegóły raportu"
     report = backend.get(f"/api/v1/reports/{page.query_params['report_id']}").json()
     assert report["finding"]["finding_id"] == analysis["findings"][0]["finding_id"]
@@ -95,7 +97,8 @@ def test_findings_list_detail_and_report_roundtrip(connected_api, monkeypatch):
     assert report["czas_zrodlowy_od"] == "2008-11-09T20:36:15"
     page.button(key="back_from_report").click().run()
     assert not page.exception and page.title[0].value == "Szczegóły wykrycia"
-    assert page.button(key="generate_finding_report").disabled
+    page.button(key="prepare_finding_report").click().run()
+    assert page.button(key="open_prepared_report")
     llm.chat.assert_called_once()
 
 
@@ -119,7 +122,7 @@ def test_findings_selection_and_filters_use_real_api(connected_api, fake_finding
     page.query_params["view"] = "findings"
     page.run()
     assert not page.exception and not page.error
-    assert not page.expander
+    assert [item.label for item in page.expander] == ["Wyszukaj analizę źródłową"]
     assert not any(item.value == "Filtry wykryć" for item in page.subheader)
     assert page.selectbox(key="finding_priority")
     assert page.selectbox(key="finding_rule")
@@ -195,7 +198,9 @@ def test_inline_finding_report_returns_to_expanded_row(connected_api, monkeypatc
     page.button(key=f"finding_row_{finding_id}").click().run()
     page.button(key=f"generate_finding_report_{finding_id}").click().run()
     assert not page.exception and not page.error
-    page.button(key=f"open_finding_report_{finding_id}").click().run()
+    assert page.query_params["view"] == "report_preview"
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert page.title[0].value == "Szczegóły raportu"
     report = backend.get(f"/api/v1/reports/{page.query_params['report_id']}").json()
     assert report["finding"]["finding_id"] == finding_id
@@ -204,25 +209,32 @@ def test_inline_finding_report_returns_to_expanded_row(connected_api, monkeypatc
     assert page.query_params["analysis_id"] == analysis["analysis_id"]
     assert WARN in page.code[0].value
     assert page.button(key=f"generate_finding_report_{finding_id}").disabled
+    page.button(key=f"open_finding_report_{finding_id}").click().run()
+    assert page.title[0].value == "Szczegóły raportu"
     llm.chat.assert_called_once()
 
 
 def test_inline_report_failure_can_be_retried(connected_api, monkeypatch, fake_finding_tables):
     _, analysis = connected_api
     finding_id = analysis["findings"][0]["finding_id"]
+    report = make_report(1, "2026-12-01T10:00:00Z", "server01")
+    sqlite_repo.zapisz_raport(report.model_dump_json())
     generate = MagicMock(side_effect=[api_client.ReportsApiError("Raport niedostępny"),
-                                      SimpleNamespace(report_id="saved-report")])
+                                      report])
     monkeypatch.setattr(ReportsApi, "generate_report", generate)
     page = AppTest.from_file(str(APP), default_timeout=15)
     page.query_params["view"] = "findings"
     page.run()
     page.button(key=f"finding_row_{finding_id}").click().run()
     page.button(key=f"generate_finding_report_{finding_id}").click().run()
+    generate.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception
     assert [error.value for error in page.error] == ["Raport niedostępny"]
-    assert page.button(key=f"generate_finding_report_{finding_id}").disabled is False
-    page.button(key=f"generate_finding_report_{finding_id}").click().run()
+    assert page.button(key="confirm_generate_report").disabled is False
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception
+    page.button(key="back_from_report").click().run()
     assert page.button(key=f"open_finding_report_{finding_id}")
     assert generate.call_count == 2
 
@@ -235,6 +247,7 @@ def test_findings_pagination_above_and_below_results(monkeypatch, fake_finding_t
     ]
     client = MagicMock()
     client.__enter__.return_value = client
+    client.analyses.return_value = AnalysisHistory(analyses=[], total=0, limit=50, offset=0)
 
     def get_findings(limit, offset=0, **params):
         filtered = findings

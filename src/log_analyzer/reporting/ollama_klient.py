@@ -9,7 +9,7 @@ from httpx import TimeoutException
 from ollama import Client, ResponseError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from log_analyzer.contracts import ReportText, RaportZdarzen, UstrukturyzowanaTrescRaportu
+from log_analyzer.contracts import ReportPreparation, ReportText, RaportZdarzen, UstrukturyzowanaTrescRaportu
 from log_analyzer.reporting.input import prepare_report_input
 from log_analyzer.reporting.prompt import PROMPT_VERSION, REPORT_MODEL, REPORT_SYSTEM_PROMPT
 from log_analyzer.storage.sqlite_repo import (
@@ -34,15 +34,43 @@ class ContradictoryModelOutputError(ValueError):
     """Odpowiedź LLM przeczy wyodrębnionym metadanym."""
 
 
+# Sprawdzamy bezpośrednie stwierdzenie braku pola, nie dowolne „brak”
+# w pobliżu jego nazwy. Brak strefy lub kontekstu czasu nie jest brakiem czasu.
+_ABSENCE = r"\b(?:brak(?:uje)?|bez|nie (?:ma|zawiera\w*|podano|przekazano|wyodrębniono|ustalono|zapisano))"
+_INFORMATION = r"(?:\s+(?:informacji|danych)(?:\s+(?:o|dotyczących))?)?"
+_TIME = r"czas(?:u|ie|em)?\s+(?:źródłow|lokaln)\w*"
+_UTC_QUALIFIER = r"\s+(?:w\s+(?:strefie\s+|formacie\s+)?UTC|przeliczon\w*\s+na\s+UTC)\b"
 _MISSING_TIME = re.compile(
-    r"\b(?:brak|bez|nie (?:ma|zawiera\w*|podano|przekazano|wyodrębniono|ustalono))\b"
-    r"[^.!?;\n]{0,100}\bczas\w* (?:źródłow\w*|lokaln\w*)", re.I,
+    _ABSENCE + _INFORMATION + r"\s+" + _TIME + r"\b(?!" + _UTC_QUALIFIER + r")"
+    + r"|\bczas(?:y)?\s+(?:źródłow|lokaln)\w*\s+(?:nie (?:jest|są) dostępn\w*|(?:jest |są )?nieznan\w*)\b",
+    re.I,
 )
-_MISSING_HOST = re.compile(
-    r"\b(?:brak|bez|nie (?:ma|zawiera\w*|podano|przekazano|wyodrębniono|ustalono))\b"
-    r"[^.!?;\n]{0,80}\bhost\w*", re.I,
+_MISSING_HOST = re.compile(_ABSENCE + _INFORMATION + r"\s+ho(?:st\w*|ście)\b", re.I)
+_SOURCE_TIME_IS_UTC = re.compile(
+    r"\bczas(?:y)? źródłow(?:y|e) (?:jest |są )?(?:(?:podan\w*|zapisan\w*) )?(?:w formacie |w strefie |w |to )UTC\b",
+    re.I,
 )
-_SOURCE_TIME_IS_UTC = re.compile(r"\bczas\w* źródłow\w* (?:w formacie |w strefie |to )UTC\b", re.I)
+
+
+def _metadata_instructions(events: list[dict]) -> str:
+    source_times = sum(bool(event.get("timestamp_local") or event.get("timestamp_raw") or event.get("timestamp")) for event in events)
+    utc_times = sum(bool(event.get("timestamp")) for event in events)
+    hosts = sum(bool(event.get("host")) for event in events)
+    facts = (
+        f"\nFAKTY WYLICZONE PRZEZ APLIKACJĘ DLA TEGO RAPORTU\n"
+        f"Liczba zdarzeń: {len(events)}. Czas źródłowy wyodrębniono dla {source_times}. "
+        f"Czas UTC ustalono dla {utc_times}. Host źródłowy wyodrębniono dla {hosts}.\n"
+    )
+    if source_times == len(events):
+        facts += "Każdy wpis ma dostępny czas. Nie wymieniaj braku czasu źródłowego jako ograniczenia.\n"
+    if source_times and utc_times == 0:
+        facts += (
+            "Dostępny jest czas źródłowy, ale nie ustalono czasu UTC. "
+            "Możesz opisać brak ustalonej strefy, ale nie brak daty i godziny.\n"
+        )
+    if utc_times == len(events):
+        facts += "Każdy wpis ma ustalony czas UTC; nie twierdź, że brakuje możliwości ustalenia czasu UTC.\n"
+    return facts
 
 
 def _metadata_conflict(content: OpisModelu, events: list[dict]) -> str | None:
@@ -66,7 +94,7 @@ def generuj_opis_zdarzen(zdarzenia: list[dict], *, context: dict | None = None) 
 
     schemat = OpisModelu.model_json_schema()
     prompt = (
-        REPORT_SYSTEM_PROMPT + "\nSchemat JSON odpowiedzi:\n"
+        REPORT_SYSTEM_PROMPT + _metadata_instructions(zdarzenia) + "\nSchemat JSON odpowiedzi:\n"
         + json.dumps(schemat, ensure_ascii=False)
         )
 
@@ -76,13 +104,20 @@ def generuj_opis_zdarzen(zdarzenia: list[dict], *, context: dict | None = None) 
     )
 
     correction = None
+    previous_output = None
     for _ in range(2):
+        messages = [
+            {"role": "system", "content": prompt + (f"\nPoprzednia odpowiedź była sprzeczna z metadanymi: {correction}" if correction else "")},
+            {"role": "user", "content": dane_zdarzen},
+        ]
+        if previous_output is not None:
+            messages.extend([
+                {"role": "assistant", "content": previous_output},
+                {"role": "user", "content": f"Popraw poprzednią odpowiedź: {correction} Zwróć cały poprawiony JSON zgodny ze schematem, bez dopisywania nowych faktów."},
+            ])
         response = client.chat(
             model=REPORT_MODEL,
-            messages=[
-                {"role": "system", "content": prompt + (f"\nPoprzednia odpowiedź była sprzeczna z metadanymi: {correction}" if correction else "")},
-                {"role": "user", "content": dane_zdarzen},
-            ],
+            messages=messages,
             format=schemat,
             stream=False,
             options={"num_ctx": 8192, "temperature": 0.1},
@@ -94,11 +129,16 @@ def generuj_opis_zdarzen(zdarzenia: list[dict], *, context: dict | None = None) 
         correction = _metadata_conflict(content, zdarzenia)
         if correction is None:
             break
+        previous_output = opis
     if correction:
         raise ContradictoryModelOutputError(correction)
     finding = (context or {}).get("finding")
     if finding:
         reason = finding["reason"]
+    elif (context or {}).get("findings"):
+        reason = "\n\n".join(f"{item['title']}: {item['reason']}" for item in context["findings"])
+    elif (context or {}).get("manual_selection", {}).get("event_count"):
+        reason = "Wpisy wybrano ręcznie; do raportu nie przekazano wyniku detekcji. Sam wybór nie oznacza obecności ani braku anomalii."
     elif (context or {}).get("manual_selection"):
         reason = "Grupy wybrano ręcznie; do raportu nie przekazano wyniku detekcji. Sam wybór nie oznacza obecności ani braku anomalii."
     else:
@@ -143,14 +183,17 @@ def generuj_raport(zdarzenia: list[dict], *, context: dict | None = None) -> Rap
         "Powód wskazania pochodzi z danych analizy lub ręcznego wyboru, nie z odpowiedzi LLM.",
     ]
     if context and context.get("manual_selection") and not context.get("finding"):
-        uwagi.append("Ręczny wybór grup nie przekazuje wyniku detekcji do raportu i nie oznacza braku anomalii.")
-    if context and context.get("finding", {}).get("source") in ("ml", "both"):
+        uwagi.append("Ręczny wybór danych nie przekazuje wyniku detekcji do raportu i nie oznacza braku anomalii.")
+    if context and (context.get("finding", {}).get("source") in ("ml", "both")
+                    or any(item.get("source") in ("ml", "both") for item in context.get("findings", []))):
         uwagi.append("Score modelu nie ma potwierdzonej kalibracji i nie określa potwierdzonego ryzyka incydentu.")
     if context and context.get("data_scope") in ("sample", "unknown"):
         uwagi.append("Kompletność danych źródłowych nie jest potwierdzona.")
 
     return RaportZdarzen(
         report_id=uuid4(),
+        report_kind=("findings" if context and (context.get("finding") or context.get("findings")) else
+                     "groups" if context and context.get("manual_selection", {}).get("group_count") else "events"),
         created_at=datetime.now(timezone.utc),
         event_ids=event_ids,
         host=host,
@@ -167,6 +210,16 @@ def generuj_raport(zdarzenia: list[dict], *, context: dict | None = None) -> Rap
         llm_omitted_events=len(zdarzenia) - len(prepared.event_ids),
         prompt_version=PROMPT_VERSION, llm_model=REPORT_MODEL,
         uwagi_weryfikacji=uwagi,
+        preparation=ReportPreparation(
+            events_with_source_time=source_times, events_with_utc=len(czasy),
+            events_with_host=sum(bool(event.get("host")) for event in zdarzenia),
+            events_without_timezone=sum(
+                bool(event.get("timestamp_local") or event.get("timestamp_raw"))
+                and not event.get("timestamp") and event.get("timezone_source", "unknown") == "unknown"
+                for event in zdarzenia
+            ),
+            data_scope=(context or {}).get("data_scope", "unknown"),
+        ),
     )
 
 

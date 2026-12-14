@@ -16,6 +16,7 @@ from log_analyzer.detection.model_registry import get_model_spec, list_models
 from log_analyzer.detection.text_rules import evaluate_text_rules
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
 from log_analyzer.parsing.headers import BGL, HDFS, SSH
+from log_analyzer.parsing.file_input import remap_analysis_lines
 
 
 _APACHE = re.compile(r"^\[(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Za-z]{3}\s+\d{1,2} "
@@ -96,6 +97,7 @@ def _classify(text: str) -> tuple[str, str | None]:
 def analyze_mixed(
     request: MixedAnalyzeRequest,
     predictor: Callable[[ModelPredictionRequest], ModelPredictionResponse],
+    *, source_line_numbers: list[int] | None = None,
 ) -> AnalysisResponse:
     analysis_id = str(uuid4())
     available = {model["model_id"] for model in list_models() if model["available"]}
@@ -193,9 +195,10 @@ def analyze_mixed(
         "decision_model_id": scored.get(index),
     }) for index, event in enumerate(events)]
     unscored.sort(key=lambda item: item.source_lines[0] if item.source_lines else 0)
-    return AnalysisResponse(
+    result = AnalysisResponse(
         analysis_id=analysis_id, log_format="mixed", events=events, groups=groups,
         findings=findings, unscored_items=unscored, rules_status="completed",
         detection_status="partial" if unscored or partial_model else "completed" if selected else "not_run",
         warnings=list(dict.fromkeys(warnings)),
     )
+    return remap_analysis_lines(result, source_line_numbers)

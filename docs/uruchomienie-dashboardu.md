@@ -1,7 +1,7 @@
 # Panel projektu — dashboard Streamlit
 
-Dashboard przyjmuje logi do parsowania, pozwala ręcznie wygenerować raport z grupy
-zdarzeń oraz wyświetla raporty zapisane w `runtime/raporty.sqlite3`.
+Dashboard przyjmuje logi do analizy, pozwala przygotować raport ze wskazań reguł lub
+modeli, grup albo pojedynczych wpisów oraz wyświetla raporty zapisane w `runtime/raporty.sqlite3`.
 Pobiera dane przez FastAPI; nie otwiera bazy bezpośrednio.
 Ollama nie jest potrzebna do przeglądania i pobierania istniejących raportów.
 
@@ -24,6 +24,11 @@ Polecenie `docker compose down` zatrzymuje i usuwa kontenery usług.
 Do generowania raportu z dashboardu uruchom Ollamę na laptopie z modelem
 `qwen3:4b-instruct`. API w kontenerze łączy się z nią przez `host.docker.internal`.
 Ollama nie jest uruchamiana przez Compose.
+
+Strony importu i wyników API prowadzą do dashboardu przez `DASHBOARD_PUBLIC_URL`
+(domyślnie `http://localhost:8501`). Przy innym adresie ustaw tę zmienną dla API;
+w Compose można przekazać ją przez `.env`. `API_PUBLIC_URL` jest adresem API
+widocznym dla przeglądarki, a `API_URL` adresem API używanym przez Streamlit.
 
 Opcjonalny generator CLI nadal pozwala dodać raport na podstawie przykładowych zdarzeń:
 
@@ -80,13 +85,31 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   po przesłaniu przyjmuje wartość 100%, bez animacji nieokreślonego postępu.
 - Analiza logów umożliwia wklejenie tekstu lub przesłanie pliku UTF-8 `.log`/`.txt`/JSONL;
   oba formularze pobierają formaty z katalogu modeli, a TraceBench przyjmuje CSV cech.
-  Nie ma osobnych wyborów formatu i modelu: jedno pole pozwala wybrać automatyczny
-  dobór albo konkretny model. Przed uruchomieniem
-  dashboard pokazuje wybrany model i wymaga potwierdzenia.
-- Import pliku: wybierz **Prześlij plik** i w jednym polu wskaż automatyczny dobór
-  albo konkretny model. Automatyczny dobór pokazuje rozpoznany model i prosi
-  o potwierdzenie przed wysłaniem pliku. Po analizie wynik, wykrycia, grupy
-  i podgląd wpisów pojawiają się pod formularzem na tej samej stronie.
+  **Źródło danych** domyślnie ma wartość **Rozpoznaj automatycznie**. Można wybrać
+  np. HDFS, SSH, Windows lub Linux. Lista obejmuje źródła z dostępnymi artefaktami.
+  Dla źródła mającego kilka wariantów pojawia się **Format wejścia**, a następnie
+  **Model** zawiera wyłącznie warianty zgodne z tym źródłem i formatem.
+  HDFS rozdziela logi HDFS_v1, logi HDFS_v2 i tabelę cech TraceBench; Android rozdziela v1 i v2.
+  Domyślnie wybierany jest dostępny model oznaczony jako proponowany, a jeśli go nie ma —
+  pierwszy zgodny model. Przy jednym modelu pole jest nieaktywne i pokazuje jego nazwę.
+  Zmiana źródła lub formatu resetuje model i wcześniejsze potwierdzenie analizy.
+- **Szczegóły modelu** zawierają zbiór, zadanie, rodzaj uczenia i ograniczenia wyniku.
+  Metryki pozostają w **Ocenie modeli**. Windows obsługuje tekstowy format Loghub,
+  a Apache dziennik błędów; wybór źródła nie dodaje obsługi EVTX, XML ani access logów.
+- Dla tekstu **Przygotuj analizę regułami i modelem** pokazuje propozycję źródła,
+  formatu, modelu i uzasadnienie. Dopiero **Potwierdź i uruchom analizę** uruchamia
+  przetwarzanie. **Zmień wybór źródła lub modelu** przenosi propozycję do ręcznego wyboru.
+  Jeśli formatu nie rozpoznano, trzeba wskazać go ręcznie. TraceBench pokazuje
+  pole CSV zamiast pola tekstowego. W trybie automatycznym CSV i tekst są alternatywami.
+- Import pliku: wybierz **Prześlij plik** i wskaż źródło, ewentualny format oraz model
+  albo pozostaw rozpoznawanie automatyczne. **Przygotuj analizę** czyta tylko ograniczoną
+  próbkę do rozpoznania i pokazuje panel propozycji na stronie, bez wysyłania całego pliku.
+  **Potwierdź i uruchom analizę** rozpoczyna przesyłanie. Zmiana pliku lub ustawień
+  unieważnia propozycję. Wybór można poprawić przed uruchomieniem. Po analizie kliknij
+  **Przejdź do wyników i przygotuj raport**. Otworzy się wspólny widok wyników
+  w dashboardzie w nowej karcie, z możliwością wyboru danych i raportowania.
+  Nowa karta pozwala wyjść z osadzonego formularza importu bez blokowanego
+  przez zabezpieczenia iframe przekierowania całej strony.
   Postęp przesyłania jest pokazany osobno od późniejszego przetwarzania przez API.
 - Automatyczna sugestia korzysta tylko z pierwszych 100 wpisów. Dla surowych
   danych dobór HDFS_v1 wymaga zgodności tej próbki z parserem HDFS; sam
@@ -97,6 +120,9 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   Duży plik może więc zostać odrzucony wcześniej ze względu na liczbę lub długość wpisów.
   Puste wiersze są pomijane. Przekroczenie któregokolwiek limitu odrzuca całą paczkę;
   aplikacja nie obcina danych i nie zapisuje częściowej analizy.
+  W nowym imporcie `source_line` i numery źródeł wykrycia wskazują rzeczywiste
+  linie pliku, również gdy pominięto puste wiersze. Identyfikator zdarzenia jest
+  osobnym kluczem; jego końcówka nie musi być numerem linii pliku.
 - Plik trafia bezpośrednio z przeglądarki do `POST /api/v1/analyze/file`, bez
   `st.file_uploader` i bez kopiowania całego pliku do tekstu lub JSON w Streamlit.
   API czyta fragmentami, sprawdza rzeczywistą liczbę bajtów także bez `Content-Length`,
@@ -122,6 +148,7 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   pozostałych zbiorów. TraceBench przyjmuje CSV z nagłówkiem i maksymalnie
   100 wierszy w kolejności kolumn treningowych; identyfikatory TaskID muszą być
   niepuste i unikalne. Analiza i jej wykrycia są zapisywane.
+  CSV wymaga jednego rekordu na linię; wieloliniowe pola są odrzucane.
 - Wynik pokazuje wybrany model oraz ostrzega, gdy nie wszystkie dane zostały
   ocenione. Kolumna **Źródło oceny** wskazuje reguły, model albo brak oceny;
   przy modelu grupowym reguła ma pierwszeństwo mimo zachowania pełnego wejścia.
@@ -134,6 +161,22 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   Brak takiego ostrzeżenia nie oznacza, że model
   rozpoznaje wszystkie nowe formaty ani że predykcja jest pewna. Brak wskazania
   modelu nie dowodzi, że log jest prawidłowy.
+- Wyniki w Streamlit i na osobnej stronie `/results/{analysis_id}` mają niezależne
+  strony tabel zdarzeń, grup i wskazań. Domyślnie pokazują 50 wierszy, do wyboru są
+  **25 / 50 / 100**, **Poprzednia**, **Następna** i numer strony. Wszystkie pozycje
+  są dostępne, również dalsze niż pierwszych 500. Stronicowanie ogranicza podgląd
+  tabeli; analiza nadal jest pobierana w całości.
+- **Źródło wskazania** ma opcje **Wszystkie / Reguły / Model ML**. Wspólne wskazania
+  **Reguły + model** należą do obu filtrów i zachowują swoją etykietę. Filtr dotyczy
+  wskazań; nie ogranicza tabel zdarzeń i grup ani wyboru źródeł raportu.
+- Liczniki **W całej analizie** obejmują całą paczkę. Pod tabelą sterowania widnieje
+  **Pasuje do filtrów**, wyświetlany zakres i numer strony. Zmiana filtra lub liczby
+  wierszy wraca do pierwszej strony tylko danej tabeli. Brak dopasowań pokazuje
+  komunikat i pozostawia dostęp do przycisku wyczyszczenia filtrów.
+- Na osobnej stronie przyciski **Pobierz JSON — pełna analiza** i
+  **Pobierz CSV — pełna analiza (zdarzenia)** eksportują wszystkie dane odpowiedniego
+  typu, niezależnie od filtrów i numeru strony. **Drukuj widok** drukuje aktualnie
+  widoczne strony tabel.
 - Model zwraca score i wstępny priorytet. Progi dotyczą surowego wyniku
   klasyfikatora, którego kalibracji nie potwierdzono; LinearSVC i Isolation
   Forest nie są interpretowane jak prawdopodobieństwa. Priorytet nie zastępuje
@@ -176,16 +219,24 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   Uwagi wynikają z braków danych; informacje o identyfikatorach Drain3 są w diagnostyce.
 - Wynik ostatniego parsowania pozostaje w sesji przy przechodzeniu między widokami.
   Błąd kolejnej próby usuwa poprzedni wynik, aby nie pomylić paczek danych.
-- Po parsowaniu w **Raporcie z wybranych grup zdarzeń** zaznacz jedną lub kilka
-  pozycji z listy **Grupy do opisania**. Każda pozycja pokazuje liczbę zdarzeń.
-  Pod listą widnieje liczba wybranych grup i unikalnych wpisów, jest też przycisk
-  **Wyczyść wybór grup**. Kliknij **Generuj wspólny raport**, a następnie **Otwórz raport**.
-  API sprawdza przynależność wszystkich grup do zapisanej analizy i pobiera ich
-  źródła. Ten sam identyfikator wpisu jest uwzględniany tylko raz; identyczne teksty
-  z różnych zdarzeń pozostają osobnymi wpisami. Kolejność źródeł odpowiada analizie.
-  Wybór jest zachowywany przy powrocie do analizy. Zmiana kolejności wybranych grup
-  nie powoduje ponownego generowania tej samej kombinacji w bieżącej sesji.
-  Ręczny wybór nie jest wynikiem detekcji i nie potwierdza jednego incydentu.
+- W wynikach sekcja **Przygotuj raport** pozwala wybrać **Grupy zdarzeń**,
+  **Wskazania reguł i modeli** albo **Pojedyncze logi**, a następnie kilka pozycji.
+  Licznik pokazuje liczbę pozycji i unikalnych zdarzeń. **Wyczyść wybór** usuwa zaznaczenia.
+  **Przygotuj raport** otwiera podgląd zakresu: hosty, dostępny czas, wybrane
+  pozycje i oryginalne logi (strony po 50). Sam podgląd nie wywołuje Ollamy.
+  **Wróć do wyboru** zachowuje zaznaczenia. **Generuj raport** dopiero teraz wywołuje
+  Ollamę, waliduje i zapisuje wynik, po czym automatycznie otwiera szczegóły raportu.
+  W razie błędu wybór pozostaje w podglądzie i można ponowić generowanie.
+  API sprawdza przynależność wszystkich źródeł do zapisanej analizy. Ten sam
+  identyfikator wpisu jest uwzględniany raz, w kolejności analizy; identyczne teksty
+  z różnych zdarzeń pozostają osobnymi wpisami. Ręczny wybór grup lub logów nie
+  przekazuje wyników detekcji. Raport ze wskazań zachowuje ich uzasadnienia w `findings`.
+  Poprzednie pole `finding` nadal obsługuje pojedyncze wskazanie i starsze raporty.
+  W bieżącej sesji ten sam zestaw pozycji pozwala otworzyć już wygenerowany raport.
+  Ze szczegółów można wrócić do wyników z zachowanym wyborem lub przejść do historii.
+  Przycisk **Przeprowadź nową analizę** otwiera formularz kolejnej paczki.
+- Samodzielna strona `/results/{analysis_id}` zachowuje tabele i eksporty;
+  **Wybierz dane i przygotuj raport** otwiera tę samą zapisaną analizę w dashboardzie w nowej karcie.
 - Wejście LLM obejmuje do 20 oryginalnych przykładów i 6000 bajtów JSON danych wejściowych.
   Nie powiela szablonu ani listy bloków z pełnego obiektu zdarzenia.
   Większe zestawy są agregowane, z jawną listą przykładów i liczbą pominiętych oryginałów.
@@ -216,14 +267,51 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   loga oznacza pierwszy pokazany numer, a wyniki ML różnych typów mogą nie być porównywalne.
   Lista i szczegóły wykrycia pokazują numery wpisów źródłowych. Szczegóły zawierają
   uzasadnienie, wartości progów, oryginalne logi i pobieranie źródeł JSON.
-  Można wygenerować raport wykrycia i wrócić do niego ze szczegółów raportu.
+  **Przygotuj raport wykrycia** otwiera podgląd wyboru przed wywołaniem Ollamy.
+  Po zapisaniu raportu powrót zachowuje rozwinięty wiersz i filtry.
+  **Szczegóły i powiązane raporty** oraz **Otwórz analizę źródłową** prowadzą
+  do pełnego kontekstu wskazania.
   Nie ma statusów ręcznego przeglądu typu „Nowe”/„Zamknięte”.
+- Filtr **Analiza źródłowa** pozwala wybrać paczkę po dacie, formacie i ID.
+  Sekcja **Wyszukaj analizę źródłową** szuka ID lub formatu; przy ponad 100 wynikach
+  lista analiz jest stronicowana. Wejście z wyników konkretnej analizy ustawia jej zakres.
+  Brak zachowanej daty, formatu lub grupy jest jawnie oznaczany, bez zgadywania.
+- Szczegóły wykrycia pokazują analizę, grupy i lokalne numery wpisów, a przycisk
+  **Otwórz analizę źródłową** prowadzi do zapisanych wyników. **Powiązane raporty**
+  obejmują tylko raporty z jawnym odwołaniem do identyfikatora danego wskazania
+  (`finding` albo `findings`). Wspólne logi lub grupa nie wystarczają do przypisania raportu.
+  Listę można stronicować, otworzyć raport i wrócić do tego samego wykrycia.
 - **Ocena modeli** pokazuje dostępne artefakty z `models/`, ich wymagany format
   wejścia oraz dostępne metryki z `reports/model_metrics/`. Szczegóły w
   [instrukcji integracji](integracja-modulow.md).
 - Historia jest uporządkowana od najnowszego raportu, po 25 wpisów na stronie.
   Przyciski poprzedniej i następnej strony znajdują się nad wynikami i pod nimi.
-- Filtry są stale widoczne i obejmują host, brak danych o hoście, fragment ID oraz datę utworzenia.
+- Widoczne pole **Szukaj raportu — ID raportu lub identyfikator grupy** szuka
+  dosłownego fragmentu ID raportu lub zapisanej grupy, np. `blk_123`, bez rozróżniania
+  wielkości liter. Nie przeszukuje treści wygenerowanej przez LLM.
+- **Filtry dodatkowe** obejmują rodzaj raportu, host, brak danych o hoście i datę
+  utworzenia. Łączą się z wyszukiwaniem. **Wyczyść wyszukiwanie i filtry** resetuje cały wybór.
+- Rodzaje raportów to **Ze wskazań**, **Z grup zdarzeń**, **Z pojedynczych logów**
+  i **Starszy raport**. Starszy zapis z grupą lub wskazaniem jest rozpoznawany na
+  podstawie istniejących metadanych. Gdy nie da się ustalić rodzaju, pozostaje
+  oznaczony jako starszy; nie przepisujemy historycznych JSON-ów.
+- Tabela pokazuje czas utworzenia UTC, host, rodzaj, liczbę zdarzeń, opis skrócony
+  do 150 znaków, skrócone ID i priorytet wskazań. Kliknięcie wiersza otwiera
+  szczegóły z pełnym ID, opisem i identyfikatorami grup źródłowych.
+- **Priorytet wskazań** w historii oznacza najwyższy priorytet wskazań zapisanych
+  w danym raporcie, z podpowiedzią wyjaśniającą zakres. Raport bez dołączonych wyników
+  detekcji ma **Brak dołączonej oceny**, a dołączone wskazanie bez nadanego priorytetu
+  ma **Nie oceniono**. Priorytet nie jest wyprowadzany z tekstu Ollamy, poziomu logu
+  ani bieżącego wyniku modelu. Historia zachowuje ocenę ze swojego zapisu.
+- Szczegóły raportu pokazują najwyższy priorytet wstępny i liczebności wskazań według
+  priorytetów. Pole `finding` i lista `findings` są łączone bez podwójnego zliczania
+  tego samego ID. Lista **Wskazania dołączone do raportu** jest stronicowana; zaznaczenie
+  pozycji rozwija uzasadnienie, reguły i oryginalne logi zachowane w raporcie. Można
+  przejść do pełnych szczegółów wskazania lub analizy źródłowej. Powtarzające się
+  reguły w nagłówku raportu są prezentowane raz, z opisem swojej zapisanej wersji.
+- Priorytety mają spójne etykiety, pogrubienie i kolory: szary — nie oceniono,
+  niebieski — niski, żółty — średni, pomarańczowy — wysoki, czerwony — krytyczny.
+  Są oceną wstępną pomocną w ustaleniu kolejności sprawdzania wskazań.
 - Obie graniczne daty w interfejsie obejmują całe wybrane dni w UTC.
 - Liczniki dotyczą całego wyniku filtrowania, a nie tylko widocznej strony.
 - Kliknij wiersz raportu, aby przejść do osobnego ekranu. Wiersz można też
@@ -234,13 +322,36 @@ Motyw aplikacji znajduje się w `.streamlit/config.toml`.
   Przy wielu hostach `host` pozostaje pusty, a podgląd pokazuje „Wiele hostów”.
   Filtr historii odnajduje raport po każdym jego znanym hoście. Wpisy bez hosta
   są liczone osobno, bez przypisywania im nazwy innego źródła.
+- Nowe raporty analizy zapisują też `report_kind` oraz `source_group_ids` — grupy
+  zawierające przynajmniej jedno zdarzenie raportu. Dzięki temu raport ze wskazań
+  lub pojedynczych logów można odnaleźć po identyfikatorze grupy. `group_ids` nadal
+  oznacza grupy wybrane ręcznie. Dla starszych raportów wyszukujemy zachowane
+  identyfikatory grup i grupy zapisane w szczegółach wskazań; nie dopowiadamy braków.
+- API historii przyjmuje `query` (ID raportu lub grupy) i `report_kind`
+  (`groups`, `findings`, `events`, `legacy`). Dotychczasowy `report_id_query`
+  nadal działa jako filtr wyłącznie po ID raportu.
+  `finding_id` filtruje raporty jawnie zawierające dane wskazanie. Podsumowania
+  historii zawierają `highest_priority` i `priority_counts`, wyliczone z zapisanych wskazań.
 - W nowych raportach zakładka Podsumowanie ma stałe sekcje: Obserwacja,
   Powód wskazania, Ograniczenia oceny i Zalecane sprawdzenia. Zalecenia są numerowane przez UI.
   Starsze raporty zachowują oryginalne podsumowanie i rekomendację.
   W metadanych nowych raportów widnieją wersja prompta i model użyty do generowania.
+- Nad treścią raportu jest jedna niebieska informacja o konieczności sprawdzenia
+  treści AI ze źródłami. Żółte komunikaty dotyczą konkretnych ograniczeń: nieustalonego
+  czasu UTC lub strefy, niepełnych danych o hostach i przekazania LLM agregatów z przykładami.
+  Informacje o ręcznym wyborze i zakresie walidacji nie są wyświetlane jako ostrzeżenia.
+- Domyślnie zwinięta sekcja **Jak przygotowano raport** zawiera informacje aplikacji:
+  źródło wyboru, tabelę dostępności czasu źródłowego, UTC i hosta, deklarację kompletności
+  oraz zakres kontroli. **Ograniczenia oceny** w podsumowaniu pozostają wypowiedzią Ollamy
+  i są tak opisane. Te dwie warstwy nie są ze sobą mieszane.
+- Nowe raporty przechowują liczniki i deklarację kompletności w `preparation`.
+  Starsze zapisy korzystają z zachowanych metadanych i rozpoznanych uwag; przy braku
+  dokładnej liczby widnieje **Nie zapisano liczby w tym raporcie**. Wyświetlenie nie
+  przepisuje treści w bazie. Oryginalne `uwagi_weryfikacji` pozostają w JSON;
+  nieznane rodzaje uwag zachowują widoczność jako ostrzeżenia.
 - Przycisk **Wróć do historii** zachowuje filtry oraz wybraną stronę listy.
 - Raport można też otworzyć przez adres `?view=report&report_id=IDENTYFIKATOR`.
-  Ta sama ścieżka będzie wykorzystywana przez przyszły widok analizy.
+  Ta sama ścieżka jest używana po generowaniu raportu z analizy.
 - Przycisk **Pobierz JSON** pobiera pełny raport z zachowaniem polskich znaków.
 - Brak bazy daje pustą historię. Sam odczyt nie tworzy bazy ani raportów.
 
@@ -277,6 +388,8 @@ Odczyt szczegółów: `GET /api/v1/reports/{report_id}`.
 - `POST /api/v1/analyze/model` — analiza wybranym modelem ML (źródła bez parsera, np. TraceBench CSV);
   wynik jest zapisywany i zwraca ten sam `AnalysisResponse` z `analysis_id`.
 - `GET /api/v1/analyses/{analysis_id}` — odczytuje zapisaną analizę.
+- `GET /api/v1/analyses` — stronicowana lista metadanych analiz (`limit`, `offset`,
+  `query` po ID lub formacie), bez przesyłania wszystkich logów.
 - `GET /results/{analysis_id}` — wspólna strona HTML z wynikami (podsumowanie, wykrycia, grupy,
   wpisy, pobranie JSON i CSV); dane pobiera z `GET /api/v1/analyses/{analysis_id}`.
 - `POST /api/v1/analyses/{analysis_id}/reports` — przyjmuje `{"group_ids": ["...", "..."]}`,
@@ -287,6 +400,10 @@ Odczyt szczegółów: `GET /api/v1/reports/{report_id}`.
 - `GET /api/v1/findings` — stronicowana lista, filtry: `analysis_id`, `priority`, `rule_id`, `query`.
 - `GET /api/v1/findings/grouped` — lista pogrupowana według analizy; opcjonalne
   `analysis_date_from` i `analysis_date_to` określają włącznie dni UTC (`YYYY-MM-DD`).
+- `GET /api/v1/findings` — stronicowana lista, filtry: `analysis_id`, `priority`, `rule_id`, `query`,
+  `source` (`rules` lub `ml`, oba uwzględniają `both`). Filtrowanie poprzedza zliczanie i stronicowanie.
+  Pole `origins` dołącza metadane pochodzenia i grupy dla wskazań z aktualnej strony,
+  bez przepisywania ich historycznych obiektów.
 - `GET /api/v1/findings/{finding_id}` — szczegóły zapisanego wskazania.
 - `GET /api/v1/evaluation` — odczytuje wyniki eksperymentów HD.
 
@@ -315,3 +432,5 @@ $env:PYTHONPATH = "$PWD\src"
 
 Testy korzystają z tymczasowych baz i odpowiedzi testowych; nie wywołują
 Ollamy ani nie zmieniają lokalnej historii raportów.
+Konfiguracja `pytest.ini` ogranicza wyszukiwanie do `tests/` i udostępnia pakiet
+z `src/`. Kontrakt API i scenariusze sprawdzenia opisano w [instrukcji JB](api-jb.md).

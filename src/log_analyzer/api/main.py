@@ -16,8 +16,9 @@ from ollama import ResponseError
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
-    AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory, GroupedFindingHistory, GenerateReportRequest,
-    MixedAnalyzeRequest, ModelCatalogResponse, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest,
+    AnalysisHistory, AnalysisResponse, AnalyzeRequest, EvaluationResults, Finding, FindingHistory,
+    GroupedFindingHistory, GenerateReportRequest, MixedAnalyzeRequest,
+    ModelCatalogResponse, ModelDetectionRequest, ModelDetectionResponse, ModelPredictionRequest,
     ModelPredictionResponse, RaportZdarzen, ReportHistory,
 )
 from log_analyzer.evaluation import load_evaluation_results
@@ -33,6 +34,7 @@ from log_analyzer.reporting import service as reporting_service
 from log_analyzer.reporting.ollama_klient import ContradictoryModelOutputError, EmptyModelOutputError
 from log_analyzer.storage import sqlite_repo
 from log_analyzer.api.file_import import build_file_import_router
+from log_analyzer.api.pages import dashboard_page
 
 app = FastAPI(title="Analiza logow - API JB", version="0.1.0")
 
@@ -90,17 +92,25 @@ def read_evaluation():
         ) from error
 
 
-@app.post("/api/v1/analyze", response_model=AnalysisResponse)
-def analyze_logs(request: AnalyzeRequest):
-    try:
-        result = analyze(request)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+def _save_analysis(result: AnalysisResponse):
     try:
         sqlite_repo.zapisz_analize(result.model_dump_json())
-    except sqlite3.Error as error:
+    except (sqlite3.Error, OSError) as error:
         raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
+
+
+def _analyze_and_save(request: AnalyzeRequest, *, source_line_numbers: list[int] | None = None):
+    try:
+        result = analyze(request, source_line_numbers=source_line_numbers)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    _save_analysis(result)
     return result
+
+
+@app.post("/api/v1/analyze", response_model=AnalysisResponse)
+def analyze_logs(request: AnalyzeRequest):
+    return _analyze_and_save(request)
 
 
 @app.post("/api/v1/analyze/model", response_model=AnalysisResponse)
@@ -110,33 +120,31 @@ def analyze_with_model_only(request: ModelPredictionRequest):
         result = analyze_model_request(request, predict_model)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    _save_analysis(result)
+    return result
+
+
+def _analyze_mixed_and_save(request: MixedAnalyzeRequest, *, source_line_numbers=None):
     try:
-        sqlite_repo.zapisz_analize(result.model_dump_json())
-    except sqlite3.Error as error:
-        raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
+        result = analyze_mixed(request, predict_model, source_line_numbers=source_line_numbers)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    _save_analysis(result)
     return result
 
 
 @app.post("/api/v1/analyze/mixed", response_model=AnalysisResponse)
 def analyze_mixed_logs(request: MixedAnalyzeRequest):
-    try:
-        result = analyze_mixed(request, predict_model)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    try:
-        sqlite_repo.zapisz_analize(result.model_dump_json())
-    except sqlite3.Error as error:
-        raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
-    return result
+    return _analyze_mixed_and_save(request)
 
 
-app.include_router(build_file_import_router(analyze_logs, analyze_mixed_logs))
+app.include_router(build_file_import_router(_analyze_and_save, _analyze_mixed_and_save, _save_analysis))
 
 
 @app.get("/results/{analysis_id}", response_class=HTMLResponse, include_in_schema=False)
 def results_page(analysis_id: UUID):
     """Wspólna strona wyników; dane pobiera z /api/v1/analyses/{id}."""
-    return HTMLResponse(Path(__file__).with_name("results.html").read_text(encoding="utf-8"))
+    return HTMLResponse(dashboard_page("results.html"))
 
 
 @app.get("/api/v1/analyses/{analysis_id}", response_model=AnalysisResponse)
@@ -151,6 +159,15 @@ def read_analysis(analysis_id: UUID):
     return result
 
 
+@app.get("/api/v1/analyses", response_model=AnalysisHistory)
+def list_analyses(limit: int = Query(default=100, ge=1, le=100), offset: int = Query(default=0, ge=0),
+                  query: str | None = Query(default=None, max_length=512)):
+    try:
+        return AnalysisHistory.model_validate(sqlite_repo.pobierz_liste_analiz(limit=limit, offset=offset, query=query.strip() if query else None))
+    except (sqlite3.Error, ValueError) as error:
+        raise HTTPException(status_code=503, detail="Nie można odczytać listy analiz.") from error
+
+
 @app.get("/api/v1/findings", response_model=FindingHistory)
 def list_findings(
     limit: int = Query(default=25, ge=1, le=100), offset: int = Query(default=0, ge=0),
@@ -160,11 +177,12 @@ def list_findings(
     query: str | None = Query(default=None, max_length=150),
     sort_by: FindingSortField | None = None,
     sort_order: Literal["asc", "desc"] = "asc",
+    source: Literal["rules", "ml"] | None = None,
 ):
     try:
         return FindingHistory.model_validate(sqlite_repo.pobierz_wykrycia(
             limit=limit, offset=offset, analysis_id=str(analysis_id) if analysis_id else None,
-            priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order,
+            priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order, source=source,
         ))
     except (sqlite3.Error, ValueError) as error:
         raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error
@@ -181,6 +199,7 @@ def list_grouped_findings(
     analysis_date_to: date | None = None,
     sort_by: FindingSortField | Literal["analysis"] | None = None,
     sort_order: Literal["asc", "desc"] = "asc",
+    source: Literal["rules", "ml"] | None = None,
 ):
     if analysis_date_from and analysis_date_to and analysis_date_from > analysis_date_to:
         raise HTTPException(status_code=422, detail="Data początkowa nie może być późniejsza od końcowej.")
@@ -190,7 +209,7 @@ def list_grouped_findings(
             priority=priority, rule_id=rule_id, query=query, sort_by=sort_by, sort_order=sort_order,
             analysis_date_from=analysis_date_from.isoformat() if analysis_date_from else None,
             analysis_date_to=analysis_date_to.isoformat() if analysis_date_to else None,
-            grouped=True,
+            grouped=True, source=source,
         ))
     except (sqlite3.Error, ValueError) as error:
         raise HTTPException(status_code=503, detail="Nie można odczytać wykryć.") from error
@@ -216,6 +235,10 @@ def generate_report(analysis_id: UUID, request: GenerateReportRequest):
     try:
         if request.finding_id:
             return reporting_service.generate_finding_report(analysis, str(request.finding_id))
+        if request.finding_ids is not None:
+            return reporting_service.generate_selection_report(analysis, "findings", [str(item) for item in request.finding_ids])
+        if request.event_ids is not None:
+            return reporting_service.generate_selection_report(analysis, "events", request.event_ids)
         if request.group_ids is not None:
             return reporting_service.generate_groups_report(analysis, request.group_ids)
         return reporting_service.generate_group_report(analysis, request.group_id)
@@ -243,6 +266,9 @@ def list_reports(
     host: str | None = Query(default=None, min_length=1, max_length=255),
     unknown_host: bool = False,
     report_id_query: str | None = Query(default=None, max_length=64),
+    query: str | None = Query(default=None, max_length=512),
+    report_kind: Literal["groups", "findings", "events", "legacy"] | None = None,
+    finding_id: UUID | None = None,
     created_from: datetime | None = None,
     created_before: datetime | None = None,
 ):
@@ -256,6 +282,8 @@ def list_reports(
         return ReportHistory.model_validate(sqlite_repo.pobierz_historie_raportow(
             limit=limit, offset=offset, host=host, unknown_host=unknown_host,
             report_id_query=report_id_query.strip() if report_id_query else None,
+            query=query.strip() if query else None, report_kind=report_kind,
+            finding_id=str(finding_id) if finding_id else None,
             created_from=created_from.astimezone(timezone.utc).isoformat() if created_from else None,
             created_before=created_before.astimezone(timezone.utc).isoformat() if created_before else None,
         ))

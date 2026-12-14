@@ -164,13 +164,19 @@
           setTimeout(() => URL.revokeObjectURL(url), 60000);
         });
         content.append(download);
+        for (const [label, action] of [["Szczegóły i powiązane raporty", "open_details"], ["Otwórz analizę źródłową", "open_analysis"]]) {
+          const button = element("button", label);
+          button.type = "button";
+          button.addEventListener("click", () => emit({action, id: details.id}));
+          content.append(button);
+        }
         if (details.report_error) content.append(element("p", details.report_error, "error"));
-        const generate = element("button", "Generuj raport wykrycia");
+        const generate = element("button", "Przygotuj raport wykrycia");
         generate.type = "button";
         generate.disabled = Boolean(details.report_id);
         generate.addEventListener("click", () => {
           generate.disabled = true;
-          generate.textContent = "Trwa generowanie i zapisywanie raportu…";
+          generate.textContent = "Otwieranie podglądu raportu…";
           emit({action: "generate", id: details.id});
         });
         content.append(generate);

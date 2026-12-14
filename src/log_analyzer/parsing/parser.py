@@ -25,6 +25,9 @@ SSH_LOGIN = re.compile(
 )
 SSH_INVALID_USER = re.compile(r"^Invalid user (?P<user>\S+) from (?P<source_ip>\S+)(?: port (?P<port>\d+))?")
 SSH_PAM_FAILURE = re.compile(r"authentication failure;.*?rhost=(?P<source_ip>\S+).*?user=(?P<user>\S+)")
+MONTHS = {name: index for index, name in enumerate(
+    ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), start=1
+)}
 
 
 def event_details(message: str, log_format: str) -> tuple[str, dict[str, str]]:
@@ -114,7 +117,11 @@ def _parse_time(fields: dict, log_format: str, zone_name: str | None, year: int 
         if re.match(r"\d{4}-", raw_time):
             value = datetime.fromisoformat(raw_time)
         else:
-            value = datetime.strptime(f"{year or 2000} {raw_time}", "%Y %b %d %H:%M:%S")
+            # Nagłówki syslog mają angielskie miesiące niezależnie od locale systemu.
+            month, day, clock = raw_time.split()
+            if month not in MONTHS:
+                raise ValueError("Niepoprawny miesiąc syslog.")
+            value = datetime(year or 2000, MONTHS[month], int(day), *map(int, clock.split(":")))
             if year is None:
                 return raw_time, None, None, "configuration" if zone_name else "unknown", "missing_year"
     local_text = value.replace(tzinfo=None).isoformat()
@@ -146,19 +153,21 @@ def _template_miner(similarity: float, *, bgl: bool = False):
 def parse_logs(
     lines: list[str], log_format: str, analysis_id: str, *,
     source_timezone: str | None = None, source_year: int | None = None,
+    source_line_numbers: list[int] | None = None,
 ):
     miner = _template_miner(0.6 if log_format == "hdfs" else 0.7)
     parsed = []
     for index, raw in enumerate(lines, start=1):
+        source_line = source_line_numbers[index - 1] if source_line_numbers is not None else index
         match = (HDFS if log_format == "hdfs" else SSH).fullmatch(raw)
         if match is None:
-            raise ValueError(f"Wpis {index}: niepoprawny format {log_format}.")
+            raise ValueError(f"Wpis {source_line}: niepoprawny format {log_format}.")
         fields = match.groupdict()
         message = fields["message"]
         try:
             time_data = _parse_time(fields, log_format, source_timezone, source_year)
         except ValueError as error:
-            raise ValueError(f"Wpis {index}: niepoprawna data lub czas.") from error
+            raise ValueError(f"Wpis {source_line}: niepoprawna data lub czas.") from error
         template_input = HDFS_REPLICATION_TARGETS.sub(r"\1 <TARGETS>", message) if log_format == "hdfs" else message
         result = miner.add_log_message(template_input)
         parameters = {key: fields[key] for key in ("pid", "level") if fields.get(key) is not None}
@@ -168,6 +177,8 @@ def parse_logs(
         for role in ROLES:
             if addresses[role]:
                 parameters[role] = addresses[role]
+            elif role in parameters:
+                parameters[f"{role}_raw"] = parameters.pop(role)
         parsed.append((fields, raw, time_data, result["cluster_id"], parameters, category, addresses))
 
     events = []
@@ -175,7 +186,8 @@ def parse_logs(
         cluster = miner.drain.id_to_cluster[cluster_id]
         raw_time, local_time, utc_time, time_source, issue = time_data
         events.append(NormalizedEvent(
-            event_id=f"{analysis_id}:{index}", source_line=index, raw=raw,
+            event_id=f"{analysis_id}:{index}",
+            source_line=source_line_numbers[index - 1] if source_line_numbers is not None else index, raw=raw,
             timestamp=utc_time, timestamp_raw=raw_time, timestamp_local=local_time,
             timezone_source=time_source, time_issue=issue,
             log_level=fields.get("level"), event_type=category,

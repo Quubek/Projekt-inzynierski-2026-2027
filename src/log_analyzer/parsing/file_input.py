@@ -2,8 +2,36 @@
 
 import codecs
 import io
+import re
 
 from log_analyzer.contracts import MAX_LOG_LINE_CHARS, MAX_LOG_LINES
+
+
+def remap_analysis_lines(result, source_line_numbers):
+    """Przelicza lokalne indeksy dopiero po routingu i powiązaniu predykcji."""
+    if source_line_numbers is None:
+        return result
+    if (len(source_line_numbers) != len(result.events)
+            or any(number < 1 for number in source_line_numbers)
+            or any(a >= b for a, b in zip(source_line_numbers, source_line_numbers[1:]))):
+        raise ValueError("Niepoprawna numeracja linii źródłowych.")
+    def line(number):
+        if not 1 <= number <= len(source_line_numbers):
+            raise ValueError("Wynik odwołuje się do nieistniejącej linii.")
+        return source_line_numbers[number - 1]
+    def item_id(value):
+        match = re.fullmatch(r"linia (\d+)", value)
+        return f"linia {line(int(match[1]))}" if match else value
+    return result.model_copy(update={
+        "events": [event.model_copy(update={"source_line": line(event.source_line)})
+                   if event.source_line is not None else event for event in result.events],
+        "findings": [finding.model_copy(update={"source_lines": [line(number) for number in finding.source_lines]})
+                     for finding in result.findings],
+        "unscored_items": [item.model_copy(update={"source_lines": [line(number) for number in item.source_lines],
+                                                   "item_id": item_id(item.item_id)}) for item in result.unscored_items],
+        "warnings": [re.sub(r"(?<=linię )\d+(?=:)", lambda m: str(line(int(m[0]))), warning)
+                     for warning in result.warnings],
+    })
 
 
 MAX_FILE_BYTES = 2 * 1024**3
@@ -22,6 +50,7 @@ class LogFileReader:
     def __init__(self):
         self.bytes_received = 0
         self.lines = []
+        self.source_line_numbers = []
         self._line = ""
         self._physical_line = 1
         self._decoder = io.IncrementalNewlineDecoder(
@@ -64,6 +93,7 @@ class LogFileReader:
             if len(self.lines) >= MAX_LOG_LINES:
                 raise LogImportError(f"Jedna paczka może zawierać maksymalnie {MAX_LOG_LINES} niepustych wpisów. Podziel plik na mniejsze paczki.")
             self.lines.append(line)
+            self.source_line_numbers.append(self._physical_line)
 
     def finish(self) -> list[str]:
         self._decode(b"", final=True)

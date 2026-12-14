@@ -5,6 +5,7 @@ services:
       dockerfile: docker/Dockerfile.api
     environment:
       OLLAMA_URL: http://host.docker.internal:11434
+      DASHBOARD_PUBLIC_URL: ${DASHBOARD_PUBLIC_URL:-http://localhost:8501}
       MODEL_DIR: /app/models
       MODEL_METRICS_DIR: /app/reports/model_metrics
     ports:

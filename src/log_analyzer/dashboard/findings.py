@@ -1,6 +1,7 @@
 """Lista sygnałów do sprawdzenia. Bez statusów ręcznego zamykania spraw."""
 
 import json
+import hashlib
 import math
 import os
 from datetime import timezone
@@ -14,9 +15,13 @@ from log_analyzer.contracts import AnalysisResponse, Finding, FindingAnalysisGro
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
 from log_analyzer.dashboard.navigation import navigate, render_pagination
-from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, event_time, ml_score_text
+from log_analyzer.dashboard.pagination import page_controls
+from log_analyzer.dashboard.presentation import EVENT_TYPES, PRIORITIES, FINDING_SOURCE_FILTERS, event_time, ml_score_text
+from log_analyzer.dashboard.analysis_filter import render_analysis_filter
+from log_analyzer.dashboard.presentation import analysis_label, compact_ids, priority_table, priority_text, render_priority, report_host
+from log_analyzer.reporting.metadata import event_group_index, finding_groups
 from log_analyzer.dashboard.rule_help import render_finding_rules
-from log_analyzer.dashboard.feedback import working_message
+from log_analyzer.dashboard.report_flow import prepare_report
 from log_analyzer.detection.catalog import RULE_NAMES, finding_rules, finding_title
 from log_analyzer.detection.finding_order import FINDING_SORT_FIELDS, finding_score_value
 
@@ -31,7 +36,7 @@ def _source_line_text(lines: list[int]) -> str:
 def _finding_score(item):
     score_type = item.details.get("score_type")
     score = finding_score_value(item)
-    return ml_score_text(score_type, score) if item.source == "ml" else "Nie dotyczy"
+    return ml_score_text(score_type, score) if item.source in ("ml", "both") else "Nie dotyczy"
 
 
 def _select_finding(key: str) -> None:
@@ -53,12 +58,19 @@ def _select_finding(key: str) -> None:
     if action == "select" and isinstance(event.get("expanded"), bool):
         st.session_state["expanded_finding_id"] = finding_id if event["expanded"] else None
     elif action == "generate" and st.session_state.get("expanded_finding_id") == finding_id:
-        st.session_state["finding_report_request"] = finding_id
+        analysis_id = st.session_state.get("visible_finding_analysis_ids", {}).get(finding_id)
+        if analysis_id:
+            prepare_report(analysis_id, "findings", [finding_id], "findings", finding_id)
     elif action == "open_report" and st.session_state.get("expanded_finding_id") == finding_id:
         report_id = st.session_state.get("finding_reports", {}).get(finding_id)
         if report_id:
             navigate("report", report_id, "findings", finding_id=finding_id,
                      analysis_id=st.query_params.get("analysis_id"))
+    elif action in ("open_details", "open_analysis"):
+        analysis_id = st.session_state.get("visible_finding_analysis_ids", {}).get(finding_id)
+        if analysis_id:
+            navigate("finding" if action == "open_details" else "analysis",
+                     finding_id=finding_id, analysis_id=analysis_id)
 
 
 def _finding_table_row(item: Finding) -> dict:
@@ -137,13 +149,21 @@ def render_findings() -> None:
             return
         st.caption(f"Wykrycia analizy: {analysis_id}")
         st.button("Pokaż wszystkie analizy", on_click=navigate, args=("findings",))
+    try:
+        with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
+            render_analysis_filter(api, analysis_id)
+    except ReportsApiError as error:
+        st.error(str(error))
+        return
     priority_col, rule_col, search_col = st.columns([1, 1, 2])
     saved = st.session_state.get("saved_finding_filters", {})
     filter_defaults = (("finding_priority", "all"), ("finding_rule", "all"), ("finding_query", ""),
-                       ("finding_date_from", None), ("finding_date_to", None))
+                       ("finding_date_from", None), ("finding_date_to", None), ("finding_source", "all"))
     for key, default in filter_defaults:
         if key not in st.session_state:
             st.session_state[key] = saved.get(key, default)
+    source = st.selectbox("Źródło wskazania", list(FINDING_SOURCE_FILTERS), key="finding_source",
+                          format_func=FINDING_SOURCE_FILTERS.get)
     priority = priority_col.selectbox("Priorytet", ["all", *PRIORITIES], key="finding_priority",
                                       format_func=lambda value: "Wszystkie" if value == "all" else PRIORITIES[value])
     rule = rule_col.selectbox("Reguła", ["all", *RULE_NAMES], key="finding_rule",
@@ -164,6 +184,8 @@ def render_findings() -> None:
         params["rule_id"] = rule
     if query:
         params["query"] = query
+    if source != "all":
+        params["source"] = source
     if analysis_id:
         params["analysis_id"] = analysis_id
     if date_from:
@@ -195,22 +217,16 @@ def render_findings() -> None:
         st.caption(f"Znaleziono: {history.total}. Priorytety reguł są wstępne; predykcje ML są oznaczone źródłem Model ML.")
         st.caption("Kliknij nagłówek, aby posortować wykrycia w analizach, lub wiersz, aby rozwinąć szczegóły.")
         st.session_state["visible_finding_ids"] = [item.finding_id for group in history.groups for item in group.findings]
+        st.session_state["visible_finding_analysis_ids"] = {
+            item.finding_id: group.analysis_id for group in history.groups for item in group.findings
+        }
         expanded_id = st.session_state.get("expanded_finding_id")
         details = None
-        report_request = st.session_state.pop("finding_report_request", None)
         if expanded_id in st.session_state["visible_finding_ids"]:
             try:
                 with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
                     finding = api.finding(expanded_id)
                     analysis = api.analysis(finding.analysis_id)
-                    if report_request == expanded_id:
-                        try:
-                            reports = st.session_state.setdefault("finding_reports", {})
-                            if expanded_id not in reports:
-                                report = api.generate_report(finding.analysis_id, finding_id=expanded_id)
-                                reports[expanded_id] = str(report.report_id)
-                        except ReportsApiError as error:
-                            st.session_state["finding_report_error"] = str(error)
                 details = _finding_details_data(finding, analysis)
             except ReportsApiError as error:
                 details = {"id": expanded_id, "error": str(error)}
@@ -226,7 +242,17 @@ def _render_finding_details(finding: Finding, analysis: AnalysisResponse, *,
                             inline: bool = False, analysis_filter: str | None = None) -> None:
     finding_id = finding.finding_id
     st.subheader(finding_title(finding))
-    st.write(f"Priorytet: {PRIORITIES[finding.priority]}")
+    render_priority(finding.priority)
+    st.text("Analiza źródłowa: " + finding.analysis_id)
+    group_ids = finding_groups(finding, event_group_index(analysis.groups))
+    st.text("Grupy źródłowe: " + compact_ids(group_ids, 10))
+    if len(group_ids) > 10:
+        with st.expander(f"Wszystkie grupy źródłowe ({len(group_ids)})"):
+            st.text("\n".join(group_ids))
+    st.text("Nr wpisów w analizie: " + _source_line_text(finding.source_lines))
+    st.caption("Numery są lokalne dla analizy; przy imporcie pliku wskazują jego linie źródłowe.")
+    st.button("Otwórz analizę źródłową", key="finding_source_analysis", on_click=navigate,
+              args=("analysis",), kwargs={"analysis_id": analysis.analysis_id})
     st.text(finding.reason)
     if finding.priority_is_provisional:
         st.warning("Priorytet jest wstępny. Reguły i progi wymagają walidacji; wskazanie nie potwierdza incydentu.")
@@ -258,18 +284,11 @@ def _render_finding_details(finding: Finding, analysis: AnalysisResponse, *,
             st.caption(f"Podgląd pierwszych 100 z {len(events)} wpisów. Pełne źródła są dostępne do pobrania.")
     st.download_button("Pobierz źródła JSON", data=json.dumps([e.model_dump(mode="json") for e in events], ensure_ascii=False, indent=2),
                        file_name=f"zrodla-{finding_id}.json", mime="application/json", on_click="ignore")
-    reports = st.session_state.setdefault("finding_reports", {})
-    key_suffix = f"_{finding_id}" if inline else ""
-    if st.button("Generuj raport wykrycia", key=f"generate_finding_report{key_suffix}", disabled=finding_id in reports):
-        with working_message("Trwa generowanie i zapisywanie raportu…"):
-            with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
-                report = api.generate_report(finding.analysis_id, finding_id=finding_id)
-            reports[finding_id] = str(report.report_id)
-    if finding_id in reports:
-        st.success("Raport zapisano w historii.")
-        st.button("Otwórz raport", key=f"open_finding_report{key_suffix}", on_click=navigate,
-                  args=("report", reports[finding_id], "findings" if inline else "finding"),
-                  kwargs={"finding_id": finding_id, "analysis_id": analysis_filter})
+    st.button("Przygotuj raport wykrycia", key="prepare_finding_report", type="primary",
+              on_click=prepare_report, args=(analysis.analysis_id, "findings", [finding_id], "finding", finding_id))
+    st.button("Wybierz więcej danych w wynikach analizy", key="finding_analysis", on_click=navigate,
+              args=("analysis",), kwargs={"analysis_id": analysis.analysis_id})
+    render_related_reports(finding)
 
 
 def render_finding_page() -> None:
@@ -286,3 +305,28 @@ def render_finding_page() -> None:
         _render_finding_details(finding, analysis)
     except ReportsApiError as error:
         st.error(str(error))
+
+
+def render_related_reports(finding):
+    st.markdown("### Powiązane raporty")
+    st.caption("Raporty, które zawierają to wskazanie. Wspólne logi bez dołączonego wskazania nie tworzą tego powiązania.")
+    try:
+        with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
+            overview = api.history(limit=1, finding_id=finding.finding_id)
+            if not overview.total:
+                st.info("Nie utworzono raportu dla tego wskazania.")
+                return
+            offset, size, page = page_controls(overview.total, "related_reports_" + finding.finding_id)
+            history = api.history(limit=size, offset=offset, finding_id=finding.finding_id)
+        rows = [{"Utworzono (UTC)": item.created_at.isoformat(), "Host": report_host(item),
+                 "Priorytet wskazań": priority_text(item.highest_priority), "ID raportu": str(item.report_id)} for item in history.reports]
+        row_ids = hashlib.sha256("|".join(str(item.report_id) for item in history.reports).encode()).hexdigest()[:12]
+        table = st.dataframe(priority_table(rows, "Priorytet wskazań"), hide_index=True, width="stretch",
+                             on_select="rerun", selection_mode="single-row", key=f"related_reports_table_{finding.finding_id}_{page}_{size}_{row_ids}")
+        selected = table.selection.rows
+        report_id = str(history.reports[selected[0]].report_id) if selected and selected[0] < len(history.reports) else None
+        st.button("Otwórz powiązany raport", key="open_related_report", disabled=report_id is None,
+                  on_click=navigate, args=("report", report_id, "finding"),
+                  kwargs={"finding_id": finding.finding_id, "analysis_id": finding.analysis_id})
+    except ReportsApiError as error:
+        st.error("Nie można odczytać powiązanych raportów. " + str(error))

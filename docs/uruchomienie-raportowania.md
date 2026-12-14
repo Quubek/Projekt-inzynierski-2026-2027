@@ -74,10 +74,10 @@ Każde poprawne uruchomienie dodaje raport z nowym identyfikatorem.
 
 ## Uporządkowana treść raportu
 
-Nowe raporty używają `tresc.schema_version: 2`. Model zwraca osobne pola:
+Nowe raporty używają `tresc.schema_version: 2`. Ich treść zawiera osobne pola:
 
 - `obserwacja` — najważniejsze fakty wynikające z przekazanych danych;
-- `powod_wskazania` — wyjaśnienie reguły/modelu albo informacja o ręcznym opisie bez detekcji;
+- `powod_wskazania` — wyjaśnienie reguły/modelu albo informacja o ręcznym opisie bez detekcji, dodawane przez aplikację;
 - `ograniczenia_oceny` — lista konkretnych ograniczeń (może być pusta);
 - `zalecenia` — lista dwóch lub trzech czynności weryfikacyjnych.
 
@@ -86,9 +86,16 @@ i Zalecane sprawdzenia. Nagłówki i numerację zapewnia aplikacja, a nie tekst 
 Lista `kluczowe_zdarzenia` nadal powstaje z oryginalnych logów w Pythonie.
 
 Instrukcja systemowa jest w `src/log_analyzer/reporting/prompt.py`.
-Logi są przesyłane osobno jako dane użytkownika, a model otrzymuje schemat czterech pól.
+Logi są przesyłane osobno jako dane użytkownika, a model otrzymuje schemat trzech pól:
+`obserwacja`, `ograniczenia_oceny` i `zalecenia`.
 Nowe raporty zapisują `prompt_version` i `llm_model`, ułatwiając porównanie wyników.
 Temperatura pozostaje 0.1, kontekst 8192, a model to `qwen3:4b-instruct`.
+
+Prompt `log-report-v6` przekazuje też wyliczoną liczbę wpisów z czasem źródłowym,
+czasem UTC i hostem. Walidator rozróżnia brak samego czasu od braku strefy lub
+kontekstu. Przy wykrytej sprzeczności następuje jedna próba poprawy, z poprzednią
+odpowiedzią modelu i wskazaniem błędu. Jeśli sprzeczność pozostaje, raport nie jest
+zapisywany. Te kontrole obejmują wybrane sformułowania, nie pełną ocenę treści.
 
 Starsze raporty z polami `podsumowanie` i `rekomendacja` są nadal odczytywane
 w oryginalnym układzie, bez przepisywania danych w SQLite. Historia prezentuje

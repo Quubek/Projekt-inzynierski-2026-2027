@@ -77,7 +77,7 @@ def test_history_is_a_separate_view_without_report_content(monkeypatch, fake_rep
     assert not app.exception
     assert app.title[0].value == "Historia raportów"
     assert app.button(key=f"history_row_{api.report.return_value.report_id}")
-    assert not app.expander
+    assert [item.label for item in app.expander] == ["Filtry dodatkowe"]
     assert app.text_input(key="filter_id")
     assert app.selectbox(key="filter_host")
     assert app.date_input(key="filter_from")
@@ -136,7 +136,7 @@ def test_dashboard_passes_filter_and_clears_it(monkeypatch):
     app.run(timeout=15)
     app.text_input(key="filter_id").set_value("example-id").run()
     assert not app.exception
-    assert any(call.kwargs.get("report_id_query") == "example-id" for call in api.history.call_args_list)
+    assert any(call.kwargs.get("query") == "example-id" for call in api.history.call_args_list)
     app.button(key="clear_filters").click().run()
     assert not app.exception
     assert app.text_input(key="filter_id").value == ""
@@ -168,7 +168,7 @@ def test_history_pagination_above_and_below_results(monkeypatch, fake_report_tab
     reports = [make_report(i, "2026-11-04T10:00:00Z", "server01") for i in range(1, 31)]
 
     def history(limit, offset=0, **params):
-        matching = reports[:1] if params.get("report_id_query") == "jeden" else reports
+        matching = reports[:1] if params.get("query") == "jeden" else reports
         return ReportHistory(
             reports=[{"report_id": report.report_id, "created_at": report.created_at,
                       "host": report.host, "liczba_zdarzen": report.liczba_zdarzen,
@@ -184,7 +184,7 @@ def test_history_pagination_above_and_below_results(monkeypatch, fake_report_tab
     app.query_params["view"] = "history"
     app.run(timeout=15)
     assert not app.exception
-    assert not app.expander
+    assert [item.label for item in app.expander] == ["Filtry dodatkowe"]
     assert sum(bool(button.key and button.key.startswith("history_row_")) for button in app.button) == 25
     assert app.button(key="history_prev").disabled
     assert app.button(key="history_prev_bottom").disabled

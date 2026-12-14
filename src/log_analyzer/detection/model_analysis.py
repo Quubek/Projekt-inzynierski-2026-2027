@@ -11,6 +11,7 @@ from log_analyzer.detection.model_registry import get_model_spec
 from log_analyzer.detection.text_rules import _rule_ids, _rule_text, evaluate_text_rules
 from log_analyzer.detection.thunderbird import parse_thunderbird_line
 from log_analyzer.parsing.parser import parse_bgl_logs
+from log_analyzer.parsing.file_input import remap_analysis_lines
 
 
 _ANOMALY_LABELS = {"anomaly", "alert", "failure"}
@@ -38,7 +39,8 @@ def _source_metadata(source: str, line: str) -> dict[str, str]:
 def build_model_analysis(source: str, logs: list[str], prediction: ModelPredictionResponse,
                          item_ids: list[str] | None = None,
                          data_scope: Literal["unknown", "sample", "complete"] = "unknown",
-                         inspect_messages: bool = True, model_was_run: bool = True) -> AnalysisResponse:
+                         inspect_messages: bool = True, model_was_run: bool = True,
+                         source_line_numbers: list[int] | None = None) -> AnalysisResponse:
     analysis_id = str(uuid4())
     invalid_bgl = 0
     if source.casefold() == "bgl" and inspect_messages:
@@ -117,7 +119,7 @@ def build_model_analysis(source: str, logs: list[str], prediction: ModelPredicti
                             else "unscored"),
     }) for event in events]
 
-    return AnalysisResponse(
+    result = AnalysisResponse(
         analysis_id=analysis_id, log_format=source, events=events,
         groups=list(groups_by_id.values()), detection_status=("not_run" if not model_was_run else
                                                               "partial" if invalid_bgl else prediction.detection_status),
@@ -135,9 +137,10 @@ def build_model_analysis(source: str, logs: list[str], prediction: ModelPredicti
         selected_model_id=prediction.model_id, selected_model_title=prediction.title,
         data_scope=data_scope,
     )
+    return remap_analysis_lines(result, source_line_numbers)
 
 
-def analyze_model_request(request: ModelPredictionRequest, predictor) -> AnalysisResponse:
+def analyze_model_request(request: ModelPredictionRequest, predictor, *, source_line_numbers=None) -> AnalysisResponse:
     spec = get_model_spec(request.model_id)
     if request.logs is None:
         if request.feature_rows is None:
@@ -146,7 +149,7 @@ def analyze_model_request(request: ModelPredictionRequest, predictor) -> Analysi
         item_ids = request.item_ids or [f"trace {index}" for index in range(1, len(request.feature_rows) + 1)]
         lines = [",".join([item_id, *map(str, row)]) for item_id, row in zip(item_ids, request.feature_rows)]
         return build_model_analysis(prediction.dataset, lines, prediction, item_ids, request.data_scope,
-                                    inspect_messages=False)
+                                    inspect_messages=False, source_line_numbers=source_line_numbers)
     logs = request.logs
     indices = [
         index for index, raw in enumerate(logs)
@@ -154,7 +157,8 @@ def analyze_model_request(request: ModelPredictionRequest, predictor) -> Analysi
     ]
     if spec["input_type"] in {"hadoop_application", "hdfs_event_sequences", "hdfs_logs"}:
         prediction = predictor(request)
-        return build_model_analysis(prediction.dataset, logs, prediction, data_scope=request.data_scope)
+        return build_model_analysis(prediction.dataset, logs, prediction, data_scope=request.data_scope,
+                                    source_line_numbers=source_line_numbers)
     if indices:
         prediction = predict_selected_lines(request, indices, predictor)
     else:
@@ -164,4 +168,4 @@ def analyze_model_request(request: ModelPredictionRequest, predictor) -> Analysi
             predicted_count=0, anomaly_count=0, predictions=[], note=spec["note"],
         )
     return build_model_analysis(spec["dataset"], logs, prediction, data_scope=request.data_scope,
-                                model_was_run=bool(indices))
+                                model_was_run=bool(indices), source_line_numbers=source_line_numbers)

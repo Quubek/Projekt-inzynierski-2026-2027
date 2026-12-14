@@ -145,11 +145,12 @@ def _evaluate_model(events, groups, analysis_id: str, model_id: str, log_format:
             " ".join(model_result.warnings) or None, model_result.unscored_items, model_event_ids)
 
 
-def analyze(request: AnalyzeRequest) -> AnalysisResponse:
+def analyze(request: AnalyzeRequest, *, source_line_numbers: list[int] | None = None) -> AnalysisResponse:
     analysis_id = str(uuid4())
     events = parse_logs(
         request.logs, request.log_format, analysis_id,
         source_timezone=request.source_timezone, source_year=request.source_year,
+        source_line_numbers=source_line_numbers,
     )
     groups = group_events(events, request.log_format)
     warnings = []
@@ -164,6 +165,14 @@ def analyze(request: AnalyzeRequest) -> AnalysisResponse:
     missing_hosts = sum(event.host is None for event in events)
     if missing_hosts:
         warnings.append(f"Nie ustalono hosta źródłowego dla {missing_hosts} wpisów. Adresy w treści opisują uczestniczące węzły i nie zastępują hosta źródłowego.")
+    invalid_addresses = sum(any(f"{role}_raw" in event.parameters for role in (
+        "source_ip", "destination_ip", "node_ip", "target_ip",
+    )) for event in events)
+    if invalid_addresses:
+        warnings.append(
+            f"W {invalid_addresses} wpisach pole adresu nie zawiera poprawnego literału IP. "
+            "Zachowano wartość źródłową w parametrach *_ip_raw; nie użyto jej do korelacji po IP."
+        )
     model_id = request.model_id
     auto_detection = None
     if model_id == "auto":

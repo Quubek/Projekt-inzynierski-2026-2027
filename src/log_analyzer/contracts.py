@@ -52,6 +52,13 @@ class ModelCatalogItem(BaseModel):
     note: str
     available: bool
     metrics: dict | None = None
+    source_id: str = ""
+    source_title: str = ""
+    source_description: str = ""
+    input_format: str = ""
+    input_format_title: str = ""
+    input_description: str = ""
+    preferred: bool = False
 
 
 class ModelCatalogResponse(BaseModel):
@@ -209,11 +216,30 @@ class Finding(BaseModel):
     rule_definitions: list[RuleDefinition] = Field(default_factory=list)
 
 
+class AnalysisSummary(BaseModel):
+    analysis_id: str
+    created_at: datetime | None = None
+    log_format: str | None = None
+
+
+class AnalysisHistory(BaseModel):
+    analyses: list[AnalysisSummary]
+    total: int = Field(ge=0)
+    limit: int
+    offset: int
+
+
+class FindingOrigin(BaseModel):
+    analysis: AnalysisSummary | None = None
+    group_ids: list[str] = Field(default_factory=list)
+
+
 class FindingHistory(BaseModel):
     findings: list[Finding]
     total: int
     limit: int
     offset: int
+    origins: dict[str, FindingOrigin] = Field(default_factory=dict)
 
 
 class FindingAnalysisGroup(BaseModel):
@@ -257,13 +283,16 @@ class GenerateReportRequest(BaseModel):
     group_id: str | None = Field(default=None, min_length=1, max_length=512)
     group_ids: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)]] | None = Field(default=None, min_length=1, max_length=10000)
     finding_id: UUID | None = None
+    finding_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=10000)
+    event_ids: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)]] | None = Field(default=None, min_length=1, max_length=10000)
 
     @model_validator(mode="after")
     def one_report_source(self):
-        if sum(value is not None for value in (self.group_id, self.group_ids, self.finding_id)) != 1:
-            raise ValueError("Wybierz grupę, listę grup albo jedno wykrycie — dokładnie jedno źródło raportu.")
-        if self.group_ids is not None and len(set(self.group_ids)) != len(self.group_ids):
-            raise ValueError("Identyfikatory wybranych grup nie mogą się powtarzać.")
+        if sum(value is not None for value in (self.group_id, self.group_ids, self.finding_id, self.finding_ids, self.event_ids)) != 1:
+            raise ValueError("Wybierz dokładnie jedno źródło raportu: grupy, wykrycia albo wpisy.")
+        for values in (self.group_ids, self.finding_ids, self.event_ids):
+            if values is not None and len(set(values)) != len(values):
+                raise ValueError("Identyfikatory wybranych elementów nie mogą się powtarzać.")
         return self
 
 
@@ -307,6 +336,17 @@ class RelatedFinding(BaseModel):
     shared_source_lines: list[int]
 
 
+class ReportPreparation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    events_with_source_time: int = Field(ge=0)
+    events_with_utc: int = Field(ge=0)
+    events_with_host: int = Field(ge=0)
+    events_without_timezone: int = Field(ge=0)
+    data_scope: Literal["unknown", "sample", "complete"] = "unknown"
+    validation_scope: Literal["selected_metadata_checks"] = "selected_metadata_checks"
+
+
 class RaportZdarzen(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -327,6 +367,9 @@ class RaportZdarzen(BaseModel):
     generation_mode: Literal["manual"] = "manual"
     finding: Finding | None = None
     related_findings: list[RelatedFinding] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    report_kind: Literal["groups", "findings", "events"] | None = None
+    source_group_ids: list[str] = Field(default_factory=list)
     czas_zrodlowy_od: str | None = None
     czas_zrodlowy_do: str | None = None
     llm_input_mode: Literal["full", "aggregated"] = "full"
@@ -335,6 +378,24 @@ class RaportZdarzen(BaseModel):
     prompt_version: str | None = None
     llm_model: str | None = None
     uwagi_weryfikacji: list[str] = Field(default_factory=list)
+    preparation: ReportPreparation | None = None
+
+    @model_validator(mode="after")
+    def preparation_matches_report(self):
+        facts = self.preparation
+        if facts is None:
+            return self
+        if any(value > self.liczba_zdarzen for value in (
+            facts.events_with_source_time, facts.events_with_utc, facts.events_with_host, facts.events_without_timezone,
+        )):
+            raise ValueError("Liczniki przygotowania raportu nie mogą przekraczać liczby zdarzeń.")
+        if facts.events_with_utc > facts.events_with_source_time or facts.events_without_timezone > facts.events_with_source_time - facts.events_with_utc:
+            raise ValueError("Liczniki czasu źródłowego, UTC i nieustalonej strefy są sprzeczne.")
+        if facts.events_with_utc != self.liczba_zdarzen - self.liczba_zdarzen_bez_czasu:
+            raise ValueError("Licznik UTC jest niezgodny z metadanymi raportu.")
+        if facts.events_with_host != self.liczba_zdarzen - self.liczba_zdarzen_bez_hosta:
+            raise ValueError("Licznik hostów jest niezgodny z metadanymi raportu.")
+        return self
 
 
 class ReportSummary(BaseModel):
@@ -346,6 +407,10 @@ class ReportSummary(BaseModel):
     # Starsze wpisy mogą zawierać tylko podstawowe metadane.
     liczba_zdarzen: int | None = Field(default=None, ge=1)
     podsumowanie: str = ""
+    report_kind: Literal["groups", "findings", "events", "legacy"] = "legacy"
+    group_ids: list[str] = Field(default_factory=list)
+    highest_priority: Literal["unassessed", "low", "medium", "high", "critical"] | None = None
+    priority_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class ReportHistory(BaseModel):

@@ -4,6 +4,7 @@ import re
 from ipaddress import ip_address
 
 IPV4 = r"(?:\d{1,3}\.){3}\d{1,3}"
+HDFS_IP = rf"(?:{IPV4}|\[[0-9a-fA-F:.]+(?:%[\w.-]+)?\])"
 ROLES = ("source_ip", "destination_ip", "node_ip", "target_ip")
 
 
@@ -31,7 +32,10 @@ def find_ips(text: str) -> list[str]:
 
 def extract_addresses(message: str, event_type: str, parameters: dict, host: str | None = None) -> dict:
     roles = {key: valid_ip(parameters.get(key)) for key in ROLES}
-    endpoints = re.search(rf"src: /(?P<source_ip>{IPV4}):\d+ dest: /(?P<destination_ip>{IPV4}):\d+", message)
+    endpoints = re.search(
+        rf"\bsrc: /(?P<source_ip>{HDFS_IP})(?::\d+)?\s+"
+        rf"dest: /(?P<destination_ip>{HDFS_IP})(?::\d+)?(?=\s|$)", message,
+    )
     if endpoints:
         roles.update({key: valid_ip(value) for key, value in endpoints.groupdict().items()})
     prefix = re.match(rf"(?P<node>{IPV4}):\d+:?\s*(?:Got exception while serving|Served block|Starting thread to transfer block)", message)

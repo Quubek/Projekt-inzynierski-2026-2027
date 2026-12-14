@@ -51,6 +51,8 @@ def test_multiple_groups_deduplicate_sources_and_keep_source_order(llm):
     assert response.status_code == 201
     report = response.json()
     assert report["group_id"] is None and report["group_ids"] == ["blk_1", "blk_2"]
+    assert report["report_kind"] == "groups"
+    assert report["source_group_ids"] == ["blk_1", "blk_2"]
     assert report["event_ids"] == [event["event_id"] for event in result["events"][:3]]
     assert report["liczba_zdarzen"] == 3 and len(report["tresc"]["kluczowe_zdarzenia"]) == 3
     payload = json.loads(llm.chat.call_args.kwargs["messages"][1]["content"])
@@ -138,17 +140,22 @@ def test_dashboard_selects_groups_counts_unique_events_and_keeps_selection(llm, 
     key = f"report_groups_{result['analysis_id']}"
     page.multiselect(key=key).set_value(["blk_1", "blk_2"]).run()
     assert not page.exception
-    assert any("Wybrano grupy: 2 · Unikalne zdarzenia: 3" == item.value for item in page.caption)
-    page.button(key="generate_group_report").click().run()
+    assert any("Wybrano pozycji: 2 · Unikalne zdarzenia: 3" == item.value for item in page.caption)
+    page.button(key="prepare_analysis_report").click().run()
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception and not page.error
-    page.button(key="open_analysis_report").click().run()
     assert any("Wybrane grupy (2)" == item.label for item in page.expander)
     page.button(key="back_from_report").click().run()
     assert page.multiselect(key=key).value == ["blk_1", "blk_2"]
-    assert page.button(key="generate_group_report").disabled
+    page.button(key="prepare_analysis_report").click().run()
+    assert page.button(key="open_prepared_report")
+    page.button(key="back_to_report_selection").click().run()
     page.multiselect(key=key).set_value(["blk_2", "blk_1"]).run()
-    assert page.button(key="generate_group_report").disabled
-    page.button(key="clear_report_groups").click().run()
-    assert not page.multiselect(key=key).value and page.button(key="generate_group_report").disabled
+    page.button(key="prepare_analysis_report").click().run()
+    assert page.button(key="open_prepared_report")
+    page.button(key="back_to_report_selection").click().run()
+    page.button(key="clear_report_selection").click().run()
+    assert not page.multiselect(key=key).value and page.button(key="prepare_analysis_report").disabled
     assert not page.exception
     llm.chat.assert_called_once()

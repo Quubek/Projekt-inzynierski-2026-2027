@@ -10,6 +10,37 @@ from log_analyzer.storage import sqlite_repo
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture
+def captured_tables(monkeypatch):
+    """Most testowy dla komponentów HTML; zachowuje ich dane i kliknięcia."""
+    import streamlit as st
+    from log_analyzer.dashboard import report_table, findings
+
+    captured = {"reports": [], "findings": []}
+
+    def report_rows(*, rows, key, on_change):
+        captured["reports"] = rows
+        def select(report_id):
+            st.session_state[key] = report_id
+            on_change()
+        for row in rows:
+            st.button(row["values"][3], key=f"history_row_{row['id']}",
+                      on_click=select, args=(row["id"],))
+
+    def finding_rows(*, rows, expanded_id, details, key, on_change, **kwargs):
+        captured["findings"] = rows
+        def select(finding_id):
+            st.session_state[key] = {"action": "open_details", "id": finding_id}
+            on_change()
+        for row in rows:
+            st.button(row["values"][1], key=f"finding_details_{row['id']}",
+                      on_click=select, args=(row["id"],))
+
+    monkeypatch.setattr(report_table, "_report_table", report_rows)
+    monkeypatch.setattr(findings, "_finding_table", finding_rows)
+    return captured
+
+
 @pytest.fixture(autouse=True)
 def isolated_database(tmp_path, monkeypatch):
     monkeypatch.setattr(sqlite_repo, "SCIEZKA_BAZY", tmp_path / "test.sqlite3")

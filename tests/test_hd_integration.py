@@ -70,8 +70,9 @@ def test_ml_report_uses_new_schema_and_opens_in_dashboard(fake_models, monkeypat
     assert not page.exception and not page.error
     assert not any("Dopasowane reguły" in item.value for item in page.caption)
     assert any("blk_2" in item.value for item in page.caption)
-    page.button(key="generate_finding_report").click().run()
-    page.button(key="open_finding_report").click().run()
+    page.button(key="prepare_finding_report").click().run()
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
     assert not page.exception and not page.error
     assert page.title[0].value == "Szczegóły raportu"
     report = backend.get("/api/v1/reports/" + page.query_params["report_id"]).json()
@@ -213,6 +214,7 @@ def test_dashboard_can_select_new_thunderbird_model(repo_models, monkeypatch):
     page = AppTest.from_file(str(APP), default_timeout=15)
     page.query_params["view"] = "analysis"
     page.run()
+    page.selectbox(key="analysis_source_id").set_value("thunderbird").run()
     page.selectbox(key="analysis_model_id").set_value("thunderbird_alert_loghub20_recall")
     page.text_area(key="analysis_text").set_value(
         "- 1131566461 2005.11.09 dn228 Nov 9 12:01:01 dn228/dn228 service: disk error\ninvalid header"
