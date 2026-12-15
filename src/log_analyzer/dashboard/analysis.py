@@ -14,9 +14,8 @@ from pydantic import ValidationError
 from log_analyzer.contracts import (
     MAX_LOG_LINES, AnalysisResponse, AnalyzeRequest, ModelDetectionRequest, ModelPredictionRequest,
 )
-from log_analyzer.dashboard.models import _trace_rows
 from log_analyzer.dashboard.model_picker import render_model_picker
-from log_analyzer.detection.model_choices import choice_metadata, preferred_model
+from log_analyzer.detection.model_choices import choice_metadata
 from log_analyzer.dashboard import api_client
 from log_analyzer.dashboard.api_client import ReportsApiError
 from log_analyzer.dashboard.navigation import navigate
@@ -29,6 +28,10 @@ from log_analyzer.parsing.addresses import addresses_for_event, all_addresses
 
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
+API_BROWSER_URL = os.getenv("API_PUBLIC_URL") or os.getenv("API_URL", "http://127.0.0.1:8000")
+file_upload_component = components.declare_component(
+    "analysis_file_upload", url=API_BROWSER_URL.rstrip("/") + "/file-upload-component",
+)
 
 
 def results_url(analysis_id: str) -> str:
@@ -318,28 +321,58 @@ def render_saved_analysis() -> None:
         render_analysis_result(result)
 
 
+def render_source_options() -> tuple[str, str, str]:
+    with st.expander("Informacje o źródle"):
+        zone = st.text_input(
+            "Strefa czasowa źródła — opcjonalnie", placeholder="Europe/Warsaw lub UTC",
+            key="source_timezone",
+        ).strip()
+        year_text = st.text_input(
+            "Rok źródła — tylko dla wpisów SSH bez roku", placeholder="np. 2026",
+            max_chars=4, key="source_year",
+        ).strip()
+        scope = st.selectbox(
+            "Kompletność danych", ["unknown", "sample", "complete"],
+            format_func=lambda value: {
+                "unknown": "Nie ustalono", "sample": "Próbka danych", "complete": "Deklaruję pełny zapis",
+            }[value], key="source_scope",
+        )
+        st.caption("Nie wpisuj strefy laptopa, jeśli nie znasz strefy zapisanej w źródle. Strefa jawna w logu ma pierwszeństwo.")
+    return zone, year_text, scope
+
+
+def set_analysis_mode(mode: str) -> None:
+    st.session_state["analysis_input_mode"] = mode
+    st.session_state.pop("pending_analysis", None)
+
+
 def render_analysis() -> None:
     st.caption("ANALIZATOR LOGÓW / ANALIZA")
     st.title("Analiza logów")
     st.caption("Priorytety ML są orientacyjne i nie określają skutków incydentu. Score modeli nie musi być skalibrowany; Isolation Forest i LinearSVC nie zwracają prawdopodobieństwa.")
     load_imported_analysis()
+    mode = st.session_state.get("analysis_input_mode", "text")
+    if mode not in {"text", "file"}:
+        mode = "text"
+        st.session_state["analysis_input_mode"] = mode
+    text_col, file_col = st.columns(2)
+    text_col.button(
+        "Analiza z tekstu", key="analysis_mode_text", type="primary" if mode == "text" else "secondary",
+        width="stretch", on_click=set_analysis_mode, args=("text",),
+    )
+    file_col.button(
+        "Analiza z pliku", key="analysis_mode_file", type="primary" if mode == "file" else "secondary",
+        width="stretch", on_click=set_analysis_mode, args=("file",),
+    )
     if st.query_params.get("analysis_id"):
         st.button("Przeprowadź nową analizę", key="new_analysis", on_click=start_new_analysis)
-        render_saved_analysis()
-        return
-    mode = st.radio(
-        "Źródło logów", ["Wklej tekst", "Prześlij plik"],
-        horizontal=True, key="analysis_input_mode",
-    )
-    if mode == "Prześlij plik":
-        upload_url = os.getenv("API_PUBLIC_URL", "http://localhost:8000").rstrip("/") + "/import"
-        st.caption("Wybierz format lub model i prześlij plik. Po analizie kliknij przycisk przejścia do wyników i raportowania.")
-        components.iframe(upload_url, height=1000, scrolling=True)
-        return
     api_url = os.getenv("API_URL", "http://127.0.0.1:8000")
     try:
         with api_client.ReportsApi(api_url) as api:
-            available_models = [item.model_dump() for item in api.models().models if item.available]
+            available_models = [
+                item.model_dump() for item in api.models().models
+                if item.available and item.input_type != "trace_features"
+            ]
     except ReportsApiError as error:
         st.error(str(error))
         render_saved_analysis()
@@ -348,37 +381,64 @@ def render_analysis() -> None:
         st.warning("API nie znalazło dostępnych modeli.")
     model_by_id = {item["model_id"]: item for item in available_models}
     model_id, selected_model, source_id, input_format = render_model_picker(available_models)
+    if mode == "file":
+        zone, year_text, scope = render_source_options()
+        model = selected_model if model_id != "auto" else None
+        file_params = {
+            "source": model["dataset"] if model else "auto",
+            "model_id": model_id,
+            "data_scope": scope,
+        }
+        if model is not None and model["input_type"] in {"hdfs_logs", "hdfs_event_sequences"}:
+            file_params["log_format"] = "hdfs"
+        elif model is not None and model_id == "ssh_outlier":
+            file_params["log_format"] = "ssh"
+        if zone:
+            file_params["source_timezone"] = zone
+        if year_text:
+            file_params["source_year"] = int(year_text)
+        st.caption("Wybierz plik z logami. Plik jest przesyłany strumieniowo; wyniki pojawią się pod formularzem.")
+        upload_result = file_upload_component(
+            upload_url=API_BROWSER_URL.rstrip("/") + "/api/v1/analyze/file",
+            params=file_params,
+            max_bytes=2 * 1024 * 1024 * 1024,
+            key="analysis_file_upload",
+            default=None,
+        )
+        if isinstance(upload_result, dict) and upload_result.get("status") == "ready":
+            st.session_state.pop("analysis_result", None)
+            st.session_state.pop("analysis_result_fingerprint", None)
+            st.session_state.pop("loaded_file_upload_id", None)
+        elif isinstance(upload_result, dict) and upload_result.get("status") == "success":
+            analysis_id = upload_result.get("analysis_id")
+            if analysis_id and st.session_state.get("loaded_file_upload_id") != analysis_id:
+                try:
+                    with api_client.ReportsApi(api_url) as api:
+                        result = api.analysis(str(UUID(analysis_id)))
+                    st.session_state["analysis_result"] = result.model_dump(mode="json")
+                    st.session_state.pop("analysis_result_fingerprint", None)
+                    st.session_state["loaded_file_upload_id"] = analysis_id
+                    st.session_state["loaded_import_id"] = analysis_id
+                except (ValueError, ReportsApiError) as error:
+                    st.error(str(error))
+        render_saved_analysis()
+        return
+
     if "analysis_text" not in st.session_state:
         st.session_state["analysis_text"] = st.session_state.get("saved_analysis_text", "")
-    is_trace = bool(selected_model and selected_model["input_type"] == "trace_features")
     with st.form("analysis_form"):
-        trace_upload = None
-        if model_id == "auto" or is_trace:
-            trace_upload = st.file_uploader("CSV TraceBench" if is_trace else "Opcjonalny CSV TraceBench — zamiast tekstu",
-                                           type=["csv"], key="analysis_trace_csv")
-        with st.expander("Informacje o źródle"):
-            zone = st.text_input("Strefa czasowa źródła — opcjonalnie", placeholder="Europe/Warsaw lub UTC", key="source_timezone").strip()
-            year_text = st.text_input("Rok źródła — tylko dla wpisów SSH bez roku", placeholder="np. 2026", max_chars=4, key="source_year").strip()
-            scope = st.selectbox("Kompletność danych", ["unknown", "sample", "complete"],
-                                 format_func=lambda value: {"unknown": "Nie ustalono", "sample": "Próbka danych", "complete": "Deklaruję pełny zapis"}[value], key="source_scope")
-            st.caption("Nie wpisuj strefy laptopa, jeśli nie znasz strefy zapisanej w źródle. Strefa jawna w logu ma pierwszeństwo.")
-        text = ""
-        if not is_trace:
-            text = st.text_area(
-                "Logi — jeden wpis w wierszu", height=220, key="analysis_text",
-                max_chars=MAX_INPUT_BYTES, placeholder="Wklej logi zgodne z wybranym źródłem i formatem wejścia.",
-            )
-            st.caption("Wklejanie: do 2 MB tekstu. Większe dane prześlij jako plik (do 2 GB).")
-            st.caption(f"Puste wiersze są pomijane. Maksymalnie {MAX_LOG_LINES} wpisów w jednej paczce.")
-        else:
-            st.caption("TraceBench wymaga CSV z kolumną TaskID i licznikami zdarzeń; do 10 MB i 100 wierszy danych.")
-        submitted = st.form_submit_button("Przygotuj analizę regułami i modelem", key="submit_analysis", type="primary")
+        zone, year_text, scope = render_source_options()
+        text = st.text_area(
+            "Logi — jeden wpis w wierszu", height=220, key="analysis_text",
+            max_chars=MAX_INPUT_BYTES, placeholder="Wklej logi zgodne z wybranym źródłem i formatem wejścia.",
+        )
+        st.caption("Wklejanie: do 2 MB tekstu. Większe dane prześlij w zakładce Analiza z pliku (do 2 GB).")
+        st.caption(f"Puste wiersze są pomijane. Maksymalnie {MAX_LOG_LINES} wpisów w jednej paczce.")
+        submitted = st.form_submit_button("Przygotuj analizę", key="submit_analysis", type="primary", width="stretch")
 
-    if not is_trace:
-        st.session_state["saved_analysis_text"] = text
+    st.session_state["saved_analysis_text"] = text
     pending_fingerprint = hashlib.sha256(json.dumps(
-        [text, source_id, input_format, model_id, zone, year_text, scope,
-         hashlib.sha256(trace_upload.getvalue()).hexdigest() if trace_upload else None], ensure_ascii=False,
+        [text, source_id, input_format, model_id, zone, year_text, scope], ensure_ascii=False,
     ).encode()).hexdigest()
     pending_analysis = st.session_state.get("pending_analysis")
     if pending_analysis and (pending_analysis.get("kind") == "mixed"
@@ -401,67 +461,42 @@ def render_analysis() -> None:
                 raise ValueError(f"Jedna paczka może zawierać maksymalnie {MAX_LOG_LINES} wpisów.")
             if any(len(line.strip()) > 10_000 for line in logs):
                 raise ValueError("Pojedynczy wpis może mieć maksymalnie 10 000 znaków.")
-            selected_model = model_by_id.get(model_id)
-            has_trace_csv = trace_upload is not None and trace_upload.size > 0
-            if has_trace_csv and text.strip():
-                raise ValueError("Wybierz jedno wejście: wklejone logi albo CSV TraceBench. Usuń drugie źródło danych.")
-            if ((selected_model and selected_model["input_type"] == "trace_features")
-                    or (model_id == "auto" and has_trace_csv)):
-                if trace_upload is None:
-                    raise ValueError("Wybrany model TraceBench wymaga pliku CSV z cechami.")
-                feature_names, feature_rows, item_ids = _trace_rows(trace_upload)
-                trace_models = [model for model in available_models if model["input_type"] == "trace_features"]
-                model = preferred_model(trace_models) if trace_models else None
-                if model_id != "auto":
-                    model = model_by_id[model_id]
-                if model is None:
-                    raise ValueError("Brak dostępnego modelu TraceBench.")
-                model_id = model["model_id"]
-                model_title = model["title"]
-                model_request = ModelPredictionRequest(model_id=model_id, feature_names=feature_names,
-                                                      feature_rows=feature_rows, item_ids=item_ids, data_scope=scope)
-                reason = "CSV ma nagłówek TraceBench; reguły tekstowe nie mają zastosowania do tabeli cech."
-                request_kind = "prediction"
+            if model_id == "auto":
+                if not logs:
+                    raise ValueError("Wklej logi.")
+                with api_client.ReportsApi(api_url) as api:
+                    detection = api.detect_model(ModelDetectionRequest(logs=logs[:100], log_format="raw"))
+                if not detection.model_id:
+                    raise ValueError(detection.reason)
+                model_id = detection.model_id
+                reason = detection.reason
             else:
-                if has_trace_csv:
-                    raise ValueError("CSV można użyć tylko z formatem HDFS_v3 TraceBench.")
-                if model_id == "auto":
-                    if not logs:
-                        raise ValueError("Wklej logi albo dodaj CSV TraceBench.")
-                    with api_client.ReportsApi(api_url) as api:
-                        detection = api.detect_model(ModelDetectionRequest(logs=logs[:100], log_format="raw"))
-                    if not detection.model_id:
-                        raise ValueError(detection.reason)
-                    model_id = detection.model_id
-                    reason = detection.reason
-                else:
-                    reason = "Model wybrano ręcznie z katalogu dostępnych artefaktów."
-                if model_id not in model_by_id:
-                    raise ValueError("Automatycznie rozpoznano model, ale jego artefakt nie jest dostępny. Wybierz model ręcznie.")
-                model = model_by_id[model_id]
-                model_title = model["title"]
-                parser_format = (
-                    "hdfs" if model["input_type"] in {"hdfs_logs", "hdfs_event_sequences"} else
-                    "ssh" if model_id == "ssh_outlier" else None
+                reason = "Model wybrano ręcznie z katalogu dostępnych artefaktów."
+            if model_id not in model_by_id:
+                raise ValueError("Automatycznie rozpoznano model, ale jego artefakt nie jest dostępny. Wybierz model ręcznie.")
+            model = model_by_id[model_id]
+            model_title = model["title"]
+            parser_format = (
+                "hdfs" if model["input_type"] in {"hdfs_logs", "hdfs_event_sequences"} else
+                "ssh" if model_id == "ssh_outlier" else None
+            )
+            if parser_format is not None:
+                if not logs:
+                    raise ValueError("Wklej logi w formacie SSH/HDFS.")
+                model_request = prepare_request(
+                    text, parser_format, source_timezone=zone or None,
+                    source_year=int(year_text) if year_text else None,
+                    data_scope=scope, model_id=model_id,
                 )
-                if parser_format is not None:
-                    if not logs:
-                        raise ValueError("Wklej logi w formacie SSH/HDFS.")
-                    request = prepare_request(
-                        text, parser_format, source_timezone=zone or None,
-                        source_year=int(year_text) if year_text else None,
-                        data_scope=scope, model_id=model_id,
-                    )
-                    model_request = request
-                    request_kind = "analysis"
-                    reason += (" HDFS zachowuje kontekst bloku." if parser_format == "hdfs"
-                               else " Model otrzyma wpisy niewskazane przez reguły.")
-                else:
-                    if not logs:
-                        raise ValueError("Wklej co najmniej jeden wpis logu.")
-                    model_request = ModelPredictionRequest(model_id=model_id, logs=logs, data_scope=scope)
-                    request_kind = "prediction"
-                    reason += " Reguły tekstowe zostaną sprawdzone przed modelem."
+                request_kind = "analysis"
+                reason += (" HDFS zachowuje kontekst bloku." if parser_format == "hdfs"
+                           else " Model otrzyma wpisy niewskazane przez reguły.")
+            else:
+                if not logs:
+                    raise ValueError("Wklej co najmniej jeden wpis logu.")
+                model_request = ModelPredictionRequest(model_id=model_id, logs=logs, data_scope=scope)
+                request_kind = "prediction"
+                reason += " Reguły tekstowe zostaną sprawdzone przed modelem."
             st.session_state["pending_analysis"] = {
                 "kind": request_kind, "request": model_request.model_dump(mode="json"),
                 "title": model_title, "reason": reason,

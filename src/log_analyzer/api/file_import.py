@@ -70,6 +70,11 @@ def build_file_import_router(analyze_and_save, analyze_mixed_and_save, save_anal
         page = page.replace("__MAX_BYTES__", str(MAX_FILE_BYTES)).replace("__MAX_LINES__", str(MAX_LOG_LINES))
         return HTMLResponse(page)
 
+    @router.get("/file-upload-component", response_class=HTMLResponse, include_in_schema=False)
+    def file_upload_component_page():
+        page = dashboard_page("file_upload_component.html")
+        return HTMLResponse(page.replace("__MAX_BYTES__", str(MAX_FILE_BYTES)))
+
     @router.post("/api/v1/analyze/file", response_model=AnalysisImportResult, openapi_extra={
         "requestBody": {"required": True, "content": {"application/octet-stream": {
             "schema": {"type": "string", "format": "binary"}}}},

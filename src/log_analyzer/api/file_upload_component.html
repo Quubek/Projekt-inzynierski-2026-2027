@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root { color-scheme: dark; font: 15px/1.5 system-ui,sans-serif; color: #f1f5f9; background: transparent; }
+body { margin: 0; }
+.form { display: grid; gap: 10px; }
+label { display: grid; gap: 6px; }
+input, button { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #64748b; border-radius: 8px; font: inherit; }
+input { color: #f1f5f9; background: #1e293b; }
+button { cursor: pointer; border-color: #38bdf8; color: #0f172a; background: #38bdf8; font-weight: 650; }
+button:disabled { cursor: wait; opacity: .6; }
+progress { width: 100%; accent-color: #38bdf8; }
+#status { min-height: 1.5em; margin: 0; white-space: pre-wrap; }
+#status.error { color: #fca5a5; }
+[hidden] { display: none !important; }
+</style>
+<form class="form" id="upload-form">
+  <label>Plik z logami
+    <input id="file" type="file" accept=".log,.txt,.jsonl,.json" required>
+  </label>
+  <button id="submit" type="submit">Przygotuj analizę</button>
+  <progress id="progress" max="100" value="0" hidden aria-label="Postęp przesyłania"></progress>
+  <p id="status" role="status" aria-live="polite"></p>
+</form>
+<script>
+const maxBytes = __MAX_BYTES__;
+const fileInput = document.getElementById('file');
+const submitButton = document.getElementById('submit');
+const progress = document.getElementById('progress');
+const statusLine = document.getElementById('status');
+let args = {};
+let request = null;
+
+function send(type, data = {}) {
+  window.parent.postMessage({isStreamlitMessage: true, type, ...data}, '*');
+}
+function setValue(value) {
+  send('streamlit:setComponentValue', {value});
+}
+function resize() {
+  send('streamlit:setFrameHeight', {height: Math.ceil(document.documentElement.scrollHeight)});
+}
+function setStatus(message, error = false) {
+  statusLine.textContent = message;
+  statusLine.className = error ? 'error' : '';
+  resize();
+}
+function setBusy(busy) {
+  fileInput.disabled = busy;
+  submitButton.disabled = busy;
+}
+window.addEventListener('message', event => {
+  const data = event.data;
+  if (!data) return;
+  if (data.type === 'streamlit:render') {
+    args = data.args || {};
+    resize();
+  }
+});
+send('streamlit:componentReady', {apiVersion: 1});
+resize();
+fileInput.addEventListener('change', () => {
+  setStatus('');
+  setValue({status: 'ready'});
+});
+document.getElementById('upload-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (request) return;
+  const file = fileInput.files && fileInput.files[0];
+  if (!file || file.size === 0) return setStatus('Wybierz niepusty plik z logami.', true);
+  if (file.size > maxBytes) return setStatus('Plik może mieć maksymalnie 2 GB (2048 MiB).', true);
+  if (!args.upload_url || !args.params) return setStatus('Nie można odczytać ustawień przesyłania. Odśwież stronę.', true);
+  const url = new URL(args.upload_url);
+  Object.entries(args.params).forEach(([key, value]) => {
+    if (value !== null && value !== undefined && value !== '') url.searchParams.set(key, String(value));
+  });
+  request = new XMLHttpRequest();
+  const activeRequest = request;
+  setBusy(true);
+  progress.value = 0;
+  progress.hidden = false;
+  setStatus('Przesyłanie pliku…');
+  activeRequest.open('POST', url.href);
+  activeRequest.setRequestHeader('Content-Type', 'application/octet-stream');
+  activeRequest.timeout = 30 * 60 * 1000;
+  activeRequest.upload.onprogress = uploadEvent => {
+    if (uploadEvent.lengthComputable) progress.value = uploadEvent.loaded / uploadEvent.total * 100;
+    resize();
+  };
+  activeRequest.upload.onload = () => {
+    progress.value = 100;
+    setStatus('Plik przesłany. Trwa analiza…');
+  };
+  const finish = () => {
+    request = null;
+    setBusy(false);
+    progress.hidden = true;
+    resize();
+  };
+  activeRequest.onload = () => {
+    let data;
+    try { data = JSON.parse(activeRequest.responseText); }
+    catch { finish(); return setStatus('Nie można odczytać odpowiedzi API. Spróbuj ponownie.', true); }
+    finish();
+    if (activeRequest.status < 200 || activeRequest.status >= 300) {
+      const detail = typeof data.detail === 'string' ? data.detail : 'Sprawdź plik i ustawienia źródła.';
+      return setStatus(detail, true);
+    }
+    if (!data.analysis_id) return setStatus('API nie zwróciło identyfikatora analizy.', true);
+    setStatus(`Analiza zakończona. Zdarzenia: ${data.event_count} · Wykrycia: ${data.finding_count}`);
+    setValue({status: 'success', analysis_id: data.analysis_id});
+  };
+  activeRequest.onerror = () => { finish(); setStatus('Nie można połączyć się z API. Sprawdź, czy jest uruchomione.', true); };
+  activeRequest.ontimeout = () => { finish(); setStatus('Przekroczono czas przesyłania. Wynik mógł zostać zapisany — sprawdź API przed ponowieniem.', true); };
+  activeRequest.onabort = () => { finish(); setStatus('Przesywanie przerwano.', true); };
+  activeRequest.send(file);
+});
+</script>
