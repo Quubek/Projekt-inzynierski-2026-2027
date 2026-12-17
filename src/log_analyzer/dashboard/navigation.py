@@ -6,7 +6,7 @@ import streamlit as st
 VIEWS = {
     "home": "Start",
     "analysis": "Analiza logów",
-    "findings": "Wykrycia i anomalie",
+    "findings": "Historia analiz",
     "history": "Historia raportów",
     "evaluation": "Ocena modeli",
     "rules": "Katalog reguł",
@@ -66,10 +66,10 @@ def render_navigation(view: str) -> None:
             back = "history"
         previous.button(
             {"history": "← Wróć do historii", "analysis": "← Wróć do analizy",
-             "finding": "← Wróć do wykrycia", "findings": "← Wróć do wykryć"}[back],
+             "finding": "← Wróć do wykrycia", "findings": "← Wróć do historii analiz"}[back],
             key="back_from_report", on_click=navigate, args=(back,),
             kwargs={"finding_id": st.query_params.get("finding_id"), "analysis_id": st.query_params.get("analysis_id")},
         )
     elif view == "finding":
-        previous.button("← Wróć do wykryć", key="back_to_findings", on_click=navigate, args=("findings",),
+        previous.button("← Wróć do historii analiz", key="back_to_findings", on_click=navigate, args=("findings",),
                         kwargs={"analysis_id": st.query_params.get("analysis_id")})

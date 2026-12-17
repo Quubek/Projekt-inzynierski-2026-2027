@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; }
+    iframe { display: block; width: 100%; border: 0; background: transparent; }
+  </style>
+</head>
+<body>
+  <iframe id="import-frame" title="Analiza z pliku"></iframe>
+  <script>
+    const send = (type, extra = {}) => window.parent.postMessage(
+      {isStreamlitMessage: true, type, ...extra}, "*"
+    );
+    const frame = document.getElementById("import-frame");
+    let currentUrl = null;
+    let expectedOrigin = null;
+    let sequence = 0;
+    const setHeight = height => {
+      const h = Math.max(560, Number(height) || 760);
+      frame.style.height = `${h}px`;
+      send("streamlit:setFrameHeight", {height: h});
+    };
+    window.addEventListener("message", event => {
+      if (event.source === window.parent && event.data?.type === "streamlit:render") {
+        const {url} = event.data.args;
+        if (url && url !== currentUrl) {
+          currentUrl = url;
+          try { expectedOrigin = new URL(url, window.location.href).origin; } catch { expectedOrigin = null; }
+          frame.src = url;
+          setHeight(760);
+        }
+        return;
+      }
+      if (event.source === frame.contentWindow && (!expectedOrigin || event.origin === expectedOrigin)) {
+        if (event.data?.type === "log_analyzer:resize") {
+          setHeight(event.data.height);
+        } else if (event.data?.type === "log_analyzer:analysis_completed" && event.data.analysis_id) {
+          send("streamlit:setComponentValue", {
+            value: {analysis_id: String(event.data.analysis_id), sequence: ++sequence},
+            dataType: "json",
+          });
+        }
+      }
+    });
+    setHeight(760);
+    send("streamlit:componentReady", {apiVersion: 1});
+  </script>
+</body>
+</html>

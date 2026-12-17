@@ -35,7 +35,8 @@ def picker(monkeypatch, model_artifacts):
     monkeypatch.setattr(api_client, "ReportsApi", lambda url: client)
     page = AppTest.from_file(str(APP), default_timeout=15)
     page.query_params["view"] = "analysis"
-    return page.run(), client
+    page.run()
+    return page.button(key="mode_text").click().run(), client
 
 
 def test_source_format_groups_are_shared_by_catalog(model_artifacts):
@@ -80,7 +81,8 @@ def test_selection_change_invalidates_pending_confirmation(picker):
     page.text_area(key="analysis_text").set_value("\n".join(sample("hdfs")["logs"]))
     page.button(key="submit_analysis").click().run()
     assert page.button(key="confirm_analysis")
-    assert any("HDFS" in item.value and "Format wejścia" in item.value for item in page.caption)
+    assert any("HDFS" in item.value and "Format wejścia" in item.value and "Model:" in item.value for item in page.info)
+    assert any("nie zostały jeszcze przesłane" in item.value for item in page.caption)
     page.selectbox(key="analysis_source_id").set_value("ssh").run()
     assert not any(item.key == "confirm_analysis" for item in page.button)
     page.text_area(key="analysis_text").set_value("\n".join(sample("ssh")["logs"]))

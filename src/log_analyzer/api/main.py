@@ -99,18 +99,37 @@ def _save_analysis(result: AnalysisResponse):
         raise HTTPException(status_code=503, detail="Nie można zapisać analizy.") from error
 
 
+def _attach_auto_reports(
+    result: AnalysisResponse, generate_reports: bool, report_mode: Literal["per_finding", "combined"],
+) -> AnalysisResponse:
+    if not generate_reports:
+        return result
+    updated = reporting_service.generate_automatic_reports(result, report_mode)
+    try:
+        sqlite_repo.aktualizuj_analize(updated.analysis_id, updated.model_dump_json())
+    except (sqlite3.Error, OSError):
+        pass
+    return updated
+
+
 def _analyze_and_save(request: AnalyzeRequest, *, source_line_numbers: list[int] | None = None):
     try:
         result = analyze(request, source_line_numbers=source_line_numbers)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     _save_analysis(result)
-    return result
+    return _attach_auto_reports(result, request.generate_reports, request.report_mode)
 
 
 @app.post("/api/v1/analyze", response_model=AnalysisResponse)
 def analyze_logs(request: AnalyzeRequest):
     return _analyze_and_save(request)
+
+
+@app.post("/api/v1/analyze-and-report", response_model=AnalysisResponse)
+def analyze_logs_and_report(request: AnalyzeRequest):
+    """Przepływ end-to-end: przyjmuje logi, wykrywa anomalie i generuje raporty LLM."""
+    return _analyze_and_save(request.model_copy(update={"generate_reports": True}))
 
 
 @app.post("/api/v1/analyze/model", response_model=AnalysisResponse)
@@ -121,7 +140,7 @@ def analyze_with_model_only(request: ModelPredictionRequest):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     _save_analysis(result)
-    return result
+    return _attach_auto_reports(result, request.generate_reports, request.report_mode)
 
 
 def _analyze_mixed_and_save(request: MixedAnalyzeRequest, *, source_line_numbers=None):
@@ -130,7 +149,7 @@ def _analyze_mixed_and_save(request: MixedAnalyzeRequest, *, source_line_numbers
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     _save_analysis(result)
-    return result
+    return _attach_auto_reports(result, request.generate_reports, request.report_mode)
 
 
 @app.post("/api/v1/analyze/mixed", response_model=AnalysisResponse)

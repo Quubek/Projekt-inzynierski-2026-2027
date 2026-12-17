@@ -85,9 +85,19 @@ class ReportsApi:
         try:
             return AnalysisResponse.model_validate(self._request(
                 "POST", "/api/v1/analyze", payload=request.model_dump(mode="json"),
+                timeout=510.0 if request.generate_reports else None,
             ))
         except ValidationError as error:
             raise ReportsApiError("Wynik analizy nie jest zgodny z kontraktem danych.") from error
+
+    def analyze_and_report(self, request: AnalyzeRequest) -> AnalysisResponse:
+        try:
+            return AnalysisResponse.model_validate(self._request(
+                "POST", "/api/v1/analyze-and-report", payload=request.model_dump(mode="json"),
+                timeout=510.0,
+            ))
+        except ValidationError as error:
+            raise ReportsApiError("Wynik analizy z raportem nie jest zgodny z kontraktem danych.") from error
 
     def analyze_model(self, request: ModelPredictionRequest) -> AnalysisResponse:
         try:

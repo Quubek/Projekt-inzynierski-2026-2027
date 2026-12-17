@@ -1,9 +1,33 @@
 """Połączenie zapisanej analizy z generatorem JF; bez decyzji o anomalii."""
 
-from log_analyzer.contracts import AnalysisResponse, Finding, RaportZdarzen, RelatedFinding
-from log_analyzer.reporting.ollama_klient import generuj_raport
+import sqlite3
+from typing import Literal
+
+from httpx import RequestError, TimeoutException
+from ollama import ResponseError
+from pydantic import ValidationError
+
+from log_analyzer.contracts import MAX_AUTO_REPORTS, AnalysisResponse, Finding, RaportZdarzen, RelatedFinding
+from log_analyzer.reporting.ollama_klient import ContradictoryModelOutputError, EmptyModelOutputError, generuj_raport
 from log_analyzer.reporting.selection import selected_events
 from log_analyzer.storage import sqlite_repo
+
+
+_PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unassessed": 4}
+
+
+def _report_error_message(error: Exception) -> str:
+    if isinstance(error, TimeoutException):
+        return "Przekroczono czas oczekiwania na Ollamę."
+    if isinstance(error, (ConnectionError, RequestError, ResponseError)):
+        return "Brak połączenia z Ollamą lub niedostępny model qwen3:4b-instruct."
+    if isinstance(error, ContradictoryModelOutputError):
+        return f"Ollama zwróciła raport sprzeczny z metadanymi ({error})."
+    if isinstance(error, (ValidationError, EmptyModelOutputError)):
+        return "Ollama zwróciła raport niezgodny ze schematem."
+    if isinstance(error, sqlite3.Error):
+        return "Nie można zapisać raportu w bazie SQLite."
+    return str(error)
 
 
 def generate_group_report(analysis: AnalysisResponse, group_id: str) -> RaportZdarzen:
@@ -23,23 +47,78 @@ def generate_groups_report(analysis: AnalysisResponse, group_ids: list[str]) -> 
     return _generate(analysis, ordered_ids, group_ids=[group.group_id for group in groups])
 
 
-def generate_finding_report(analysis: AnalysisResponse, finding_id: str) -> RaportZdarzen:
+def generate_finding_report(
+    analysis: AnalysisResponse, finding_id: str, *,
+    generation_mode: Literal["manual", "automatic"] = "manual",
+) -> RaportZdarzen:
     finding = next((item for item in analysis.findings if item.finding_id == finding_id), None)
     if finding is None:
         raise ValueError("Wybrane wykrycie nie należy do tej analizy.")
-    return _generate(analysis, finding.event_ids, finding=finding)
+    return _generate(analysis, finding.event_ids, finding=finding, generation_mode=generation_mode)
 
 
-def generate_selection_report(analysis: AnalysisResponse, kind: str, selected: list[str]) -> RaportZdarzen:
+def generate_selection_report(
+    analysis: AnalysisResponse, kind: str, selected: list[str], *,
+    generation_mode: Literal["manual", "automatic"] = "manual",
+) -> RaportZdarzen:
     events = selected_events(analysis, kind, selected)
     selected_ids = set(selected)
     findings = [item for item in analysis.findings if item.finding_id in selected_ids] if kind == "findings" else []
     return _generate(analysis, [event.event_id for event in events], findings=findings,
-                     manual_events=kind == "events")
+                     manual_events=kind == "events", generation_mode=generation_mode)
+
+
+def generate_automatic_reports(
+    analysis: AnalysisResponse, mode: Literal["per_finding", "combined"] = "per_finding",
+) -> AnalysisResponse:
+    if not analysis.findings:
+        return analysis.model_copy(update={"reporting_status": "no_findings", "reports": []})
+    warnings = list(analysis.warnings)
+    if mode == "combined":
+        try:
+            report = generate_selection_report(
+                analysis, "findings", [item.finding_id for item in analysis.findings],
+                generation_mode="automatic",
+            )
+            return analysis.model_copy(update={"reporting_status": "completed", "reports": [report]})
+        except (
+            TimeoutException, ConnectionError, RequestError, ResponseError,
+            ValidationError, EmptyModelOutputError, ContradictoryModelOutputError, ValueError, sqlite3.Error,
+        ) as error:
+            warnings.append(f"Nie udało się automatycznie wygenerować raportu LLM: {_report_error_message(error)}")
+            return analysis.model_copy(update={"reporting_status": "failed", "reports": [], "warnings": warnings})
+
+    ordered = sorted(analysis.findings, key=lambda item: _PRIORITY_ORDER.get(item.priority, 4))
+    selected = ordered[:MAX_AUTO_REPORTS]
+    reports: list[RaportZdarzen] = []
+    failed = False
+    for item in selected:
+        try:
+            reports.append(generate_finding_report(analysis, item.finding_id, generation_mode="automatic"))
+        except (
+            TimeoutException, ConnectionError, RequestError, ResponseError,
+            ValidationError, EmptyModelOutputError, ContradictoryModelOutputError, ValueError, sqlite3.Error,
+        ) as error:
+            warnings.append(
+                f"Nie udało się automatycznie wygenerować raportu dla wykrycia {item.finding_id}: {_report_error_message(error)}"
+            )
+            failed = True
+            break
+    if failed:
+        status: Literal["partial", "failed"] = "partial" if reports else "failed"
+        return analysis.model_copy(update={"reporting_status": status, "reports": reports, "warnings": warnings})
+    if len(ordered) > MAX_AUTO_REPORTS:
+        warnings.append(
+            f"Automatycznie wygenerowano raporty dla {MAX_AUTO_REPORTS} z {len(ordered)} wykryć o najwyższym priorytecie. "
+            f"Pozostałe wygeneruj przez POST /api/v1/analyses/{analysis.analysis_id}/reports lub z report_mode='combined'."
+        )
+        return analysis.model_copy(update={"reporting_status": "partial", "reports": reports, "warnings": warnings})
+    return analysis.model_copy(update={"reporting_status": "completed", "reports": reports, "warnings": warnings})
 
 
 def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = None,
-              findings=None, manual_events=False):
+              findings=None, manual_events=False,
+              generation_mode: Literal["manual", "automatic"] = "manual"):
     events = {event.event_id: event for event in analysis.events}
     if not event_ids or any(event_id not in events for event_id in event_ids):
         raise ValueError("Brak poprawnego zestawu zdarzeń źródłowych.")
@@ -67,6 +146,7 @@ def _generate(analysis, event_ids, *, group_ids=None, finding: Finding | None = 
         context["manual_selection"] = {"event_count": len(event_ids), "related_incident_confirmed": False}
     report = generuj_raport([events[event_id].model_dump(mode="json") for event_id in event_ids], context=context)
     report.analysis_id = analysis.analysis_id
+    report.generation_mode = generation_mode
     report.group_ids = group_ids or []
     report.group_id = group_ids[0] if group_ids and len(group_ids) == 1 else None
     report.findings = findings or []

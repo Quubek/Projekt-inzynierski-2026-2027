@@ -15,6 +15,10 @@
     .analysis-cell { vertical-align: top; cursor: default; }
     .analysis-cell strong, .analysis-cell span { display: block; margin-bottom: 6px; }
     .analysis-cell span { font-size: 12px; }
+    .analysis-actions { margin-top: 8px; }
+    .analysis-actions button { display: block; width: 100%; background: var(--header); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; margin-top: 6px; cursor: pointer; font: inherit; font-size: 13px; }
+    .analysis-actions button:disabled { opacity: .6; cursor: default; }
+    .analysis-actions .error, .analysis-actions .success { padding: 6px 8px; border-left: 3px solid; margin: 6px 0 0; font-size: 12px; }
     .detail-row > td { padding: 0; border: 0; }
     .drawer { height: 0; overflow: hidden; transition: height 360ms ease-out; }
     .drawer-content { padding: 16px; border: 1px solid var(--border); overflow-wrap: anywhere; }
@@ -36,7 +40,7 @@
   </style>
 </head>
 <body>
-  <table class="findings" aria-label="Wykrycia i anomalie">
+  <table class="findings" aria-label="Historia analiz">
     <colgroup>
       <col style="width: 18%"><col style="width: 9%"><col style="width: 15%"><col style="width: 6%">
       <col style="width: 9%"><col style="width: 6%"><col style="width: 14%"><col style="width: 9%"><col style="width: 14%">
@@ -59,6 +63,7 @@
     let rowSignature = null;
     let currentExpanded = null;
     let rows = new Map();
+    let analysisCells = new Map();
     let scrollLock = 0;
     let contentObservers = [];
     const emit = value => send("streamlit:setComponentValue", {value: {...value, sequence: ++sequence}, dataType: "json"});
@@ -192,9 +197,40 @@
       }
       if (item.row.getAttribute("aria-expanded") === "true") item.drawer.style.height = `${content.scrollHeight}px`;
     };
+    const updateAnalysisActions = (analysisId, reportId, reportError) => {
+      const entry = analysisCells.get(analysisId);
+      if (!entry) return;
+      const signature = JSON.stringify([reportId || null, reportError || null]);
+      if (entry.signature === signature) return;
+      entry.signature = signature;
+      entry.actions.replaceChildren();
+      if (reportError) entry.actions.append(element("p", reportError, "error"));
+      const generate = element("button", "Wygeneruj raport");
+      generate.type = "button";
+      generate.disabled = Boolean(reportId);
+      generate.addEventListener("click", event => {
+        event.stopPropagation();
+        entry.signature = null;
+        generate.disabled = true;
+        generate.textContent = "Otwieranie podglądu raportu…";
+        emit({action: "generate_analysis", analysis_id: analysisId});
+      });
+      entry.actions.append(generate);
+      if (reportId) {
+        entry.actions.append(element("p", "Raport zapisano w historii.", "success"));
+        const open = element("button", "Otwórz raport");
+        open.type = "button";
+        open.addEventListener("click", event => {
+          event.stopPropagation();
+          emit({action: "open_analysis_report", analysis_id: analysisId});
+        });
+        entry.actions.append(open);
+      }
+    };
     window.addEventListener("message", event => {
       if (event.source !== window.parent || event.data?.type !== "streamlit:render") return;
-      const {rows: data, expanded_id, sort_by, sort_order, details} = event.data.args;
+      const {rows: data, expanded_id, sort_by, sort_order, details,
+             analysis_reports = {}, analysis_report_errors = {}} = event.data.args;
       const theme = event.data.theme || {};
       document.body.style.color = theme.textColor || "#262730";
       document.body.style.backgroundColor = theme.backgroundColor || "#ffffff";
@@ -207,6 +243,7 @@
         contentObservers.forEach(observer => observer.disconnect());
         contentObservers = [];
         rows = new Map();
+        analysisCells = new Map();
         const head = document.querySelector("thead");
         const body = document.querySelector("tbody");
         head.replaceChildren();
@@ -242,6 +279,9 @@
             analysis.append(element("strong", item.analysis.created), element("span", item.analysis.id));
             if (item.analysis.continued_from_previous) analysis.append(element("span", "Kontynuacja z poprzedniej strony"));
             if (item.analysis.continues_on_next) analysis.append(element("span", "Ciąg dalszy na następnej stronie"));
+            const actions = element("div", null, "analysis-actions");
+            analysis.append(actions);
+            analysisCells.set(item.analysis.id, {actions, signature: null});
             analysis.addEventListener("click", event => event.stopPropagation());
             row.append(analysis);
           }
@@ -285,6 +325,9 @@
           });
         });
         currentExpanded = null;
+      }
+      for (const analysisId of analysisCells.keys()) {
+        updateAnalysisActions(analysisId, analysis_reports[analysisId], analysis_report_errors[analysisId]);
       }
       if (expanded_id && rows.has(expanded_id)) {
         showDetails(rows.get(expanded_id), details);

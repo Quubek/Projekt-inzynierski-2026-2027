@@ -41,13 +41,27 @@ def connected_api(monkeypatch, model_artifacts):
 
 @pytest.fixture
 def fake_finding_tables(monkeypatch):
-    def render(groups, *, expanded_id, details):
+    def render(groups, *, expanded_id, details, analysis_reports=None, analysis_report_errors=None):
+        analysis_reports = analysis_reports or {}
+        analysis_report_errors = analysis_report_errors or {}
+
         def emit(event):
             streamlit.session_state["_test_finding_event"] = event
             findings_dashboard._select_finding("_test_finding_event")
 
         streamlit.button("Sortuj ocenę", key="test_sort_score",
                          on_click=emit, args=({"sort_by": "score"},))
+        for group in groups:
+            analysis_id = group.analysis_id
+            if analysis_report_errors.get(analysis_id):
+                streamlit.error(analysis_report_errors[analysis_id])
+            streamlit.button("Wygeneruj raport", key=f"generate_analysis_report_{analysis_id}",
+                             disabled=bool(analysis_reports.get(analysis_id)), on_click=emit,
+                             args=({"action": "generate_analysis", "analysis_id": analysis_id},))
+            if analysis_reports.get(analysis_id):
+                streamlit.button("Otwórz raport", key=f"open_analysis_report_{analysis_id}",
+                                 on_click=emit,
+                                 args=({"action": "open_analysis_report", "analysis_id": analysis_id},))
         for item in (item for group in groups for item in group.findings):
             def select(finding_id=item.finding_id):
                 emit({"action": "select", "id": finding_id,
@@ -122,7 +136,7 @@ def test_findings_selection_and_filters_use_real_api(connected_api, fake_finding
     page.query_params["view"] = "findings"
     page.run()
     assert not page.exception and not page.error
-    assert [item.label for item in page.expander] == ["Wyszukaj analizę źródłową"]
+    assert not page.expander
     assert not any(item.value == "Filtry wykryć" for item in page.subheader)
     assert page.selectbox(key="finding_priority")
     assert page.selectbox(key="finding_rule")
@@ -132,7 +146,7 @@ def test_findings_selection_and_filters_use_real_api(connected_api, fake_finding
     page.text_input(key="finding_query").set_value("10.0.0.1").run()
     assert not any(button.key == "open_finding" for button in page.button)
     page.button(key=f"finding_row_{finding_id}").click().run()
-    assert not page.exception and page.title[0].value == "Wykrycia i anomalie"
+    assert not page.exception and page.title[0].value == "Historia analiz"
     assert WARN in page.code[0].value
     assert page.button(key=f"generate_finding_report_{finding_id}")
     assert page.get("download_button")
@@ -205,7 +219,7 @@ def test_inline_finding_report_returns_to_expanded_row(connected_api, monkeypatc
     report = backend.get(f"/api/v1/reports/{page.query_params['report_id']}").json()
     assert report["finding"]["finding_id"] == finding_id
     page.button(key="back_from_report").click().run()
-    assert not page.exception and page.title[0].value == "Wykrycia i anomalie"
+    assert not page.exception and page.title[0].value == "Historia analiz"
     assert page.query_params["analysis_id"] == analysis["analysis_id"]
     assert WARN in page.code[0].value
     assert page.button(key=f"generate_finding_report_{finding_id}").disabled
@@ -535,3 +549,68 @@ def test_findings_page_has_no_manual_case_status(connected_api):
     assert not page.exception
     assert all("Zamknij" not in button.label for button in page.button)
     assert all("status" not in widget.label.lower() for widget in page.selectbox)
+
+
+def test_analysis_column_report_prepares_all_findings_and_returns(connected_api, monkeypatch, fake_finding_tables):
+    backend, _ = connected_api
+    second_warn = "081109 203616 149 WARN dfs.DataNode$DataXceiver: 10.0.0.3:50010:Got exception while serving blk_2 to /10.0.0.4:"
+    multi = backend.post("/api/v1/analyze", json={
+        "logs": [WARN, second_warn], "log_format": "hdfs", "data_scope": "sample",
+    }).json()
+    analysis_id = multi["analysis_id"]
+    assert len(multi["findings"]) == 2
+    llm = MagicMock()
+    llm.chat.return_value = SimpleNamespace(message=SimpleNamespace(content=json.dumps({
+        "obserwacja": "Wyjątki podczas udostępniania bloków na dwóch węzłach.",
+        "ograniczenia_oceny": ["Próbka danych."],
+        "zalecenia": ["Sprawdzić logi węzłów.", "Zweryfikować stan replikacji bloków."],
+    })))
+    monkeypatch.setattr(ollama_klient, "Client", lambda **kwargs: llm)
+    page = AppTest.from_file(str(APP), default_timeout=15)
+    page.query_params["view"] = "findings"
+    page.run()
+    # Filtrujemy tabelę do jednego węzła, ale przycisk pod datą analizy obejmuje wszystkie wykrycia tej analizy.
+    page.text_input(key="finding_query").set_value("10.0.0.3").run()
+    assert not page.exception and page.title[0].value == "Historia analiz"
+    assert page.button(key=f"generate_analysis_report_{analysis_id}").disabled is False
+    page.button(key=f"generate_analysis_report_{analysis_id}").click().run()
+    assert not page.exception and not page.error
+    assert page.query_params["view"] == "report_preview"
+    assert page.title[0].value == "Podgląd zakresu raportu"
+    llm.chat.assert_not_called()
+    page.button(key="confirm_generate_report").click().run()
+    assert not page.exception and not page.error
+    assert page.title[0].value == "Szczegóły raportu"
+    report = backend.get(f"/api/v1/reports/{page.query_params['report_id']}").json()
+    assert report["analysis_id"] == analysis_id
+    assert report["report_kind"] == "findings"
+    assert {item["finding_id"] for item in report["findings"]} == {item["finding_id"] for item in multi["findings"]}
+    page.button(key="back_from_report").click().run()
+    assert not page.exception and page.title[0].value == "Historia analiz"
+    assert page.text_input(key="finding_query").value == "10.0.0.3"
+    assert page.button(key=f"generate_analysis_report_{analysis_id}").disabled is True
+    page.button(key=f"open_analysis_report_{analysis_id}").click().run()
+    assert not page.exception and page.title[0].value == "Szczegóły raportu"
+    llm.chat.assert_called_once()
+
+
+def test_analysis_column_report_handles_fetch_error_and_ignores_hidden_ids(connected_api, monkeypatch, fake_finding_tables):
+    _, analysis = connected_api
+    analysis_id = analysis["analysis_id"]
+    monkeypatch.setattr(ReportsApi, "analysis", MagicMock(side_effect=api_client.ReportsApiError("Brak połączenia z API.")))
+    page = AppTest.from_file(str(APP), default_timeout=15)
+    page.query_params["view"] = "findings"
+    page.run()
+    page.button(key=f"generate_analysis_report_{analysis_id}").click().run()
+    assert not page.exception
+    assert [error.value for error in page.error] == ["Brak połączenia z API."]
+    assert page.query_params["view"] == "findings"
+    assert page.button(key=f"generate_analysis_report_{analysis_id}").disabled is False
+
+    state = {
+        "finding_table": {"action": "generate_analysis", "analysis_id": "hidden"},
+        "visible_analysis_finding_ids": {"visible": ["f1"]},
+    }
+    monkeypatch.setattr(findings_dashboard.st, "session_state", state)
+    findings_dashboard._select_finding("finding_table")
+    assert "report_draft" not in state

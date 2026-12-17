@@ -112,10 +112,32 @@ def mock_analysis_api(monkeypatch):
     return client
 
 
-def analysis_page():
+def analysis_page(*, select_text=True):
     page = AppTest.from_file(str(APP), default_timeout=15)
     page.query_params["view"] = "analysis"
-    return page.run(timeout=15)
+    page.run(timeout=15)
+    if select_text:
+        page.button(key="mode_text").click().run(timeout=15)
+    return page
+
+
+def test_analysis_hides_forms_by_default_until_mode_button_clicked(monkeypatch):
+    client = mock_analysis_api(monkeypatch)
+    page = analysis_page(select_text=False)
+    assert not page.exception
+    assert page.button(key="mode_text").label == "Analiza z tekstu"
+    assert page.button(key="mode_file").label == "Analiza z pliku"
+    assert not page.text_area
+    assert not page.selectbox
+    assert not page.get("component_instance")
+    assert not any(button.key == "submit_analysis" for button in page.button)
+    client.models.assert_not_called()
+    page.button(key="mode_text").click().run()
+    assert not page.exception and page.text_area(key="analysis_text")
+    assert not page.get("file_uploader")
+    assert not page.expander
+    page.button(key="mode_file").click().run()
+    assert not page.exception and not page.text_area and page.get("component_instance")
 
 
 def test_analysis_form_sends_logs_and_shows_parsing_only(monkeypatch):
@@ -150,6 +172,7 @@ def test_dashboard_hides_mixed_option_and_resets_previous_selection(monkeypatch)
     page.session_state["analysis_model_id"] = "mixed"
     page.session_state["pending_analysis"] = {"kind": "mixed", "fingerprint": "old"}
     page.run(timeout=15)
+    page.button(key="mode_text").click().run(timeout=15)
     assert not page.exception
     assert page.session_state["analysis_model_id"] == "auto"
     assert page.selectbox(key="analysis_source_id").value == "auto"
@@ -194,6 +217,8 @@ def test_failed_new_request_clears_old_result(monkeypatch):
     assert page.dataframe
     client.analyze.side_effect = ReportsApiError("Nie można połączyć się z API.")
     page.button(key="new_analysis").click().run()
+    assert not page.text_area
+    page.button(key="mode_text").click().run()
     page.button(key="submit_analysis").click().run()
     page.button(key="confirm_analysis").click().run()
     assert not page.exception
@@ -201,15 +226,35 @@ def test_failed_new_request_clears_old_result(monkeypatch):
     assert not page.dataframe
 
 
-def test_file_mode_uploads_directly_to_public_api(monkeypatch):
+def test_file_mode_uploads_directly_to_public_api_and_opens_in_same_tab(monkeypatch):
+    from log_analyzer.dashboard import file_import as file_import_component
+
     client = mock_analysis_api(monkeypatch)
+    result = client.analyze.return_value
+    client.analysis.return_value = result
     monkeypatch.setenv("API_PUBLIC_URL", "http://localhost:8000")
-    page = analysis_page()
-    page.radio(key="analysis_input_mode").set_value("Prześlij plik").run()
+    page = analysis_page(select_text=False)
+    page.button(key="mode_file").click().run()
     assert not page.exception
-    assert page.get("iframe")[0].proto.src == "http://localhost:8000/import"
+    component = page.get("component_instance")[0].proto
+    assert json.loads(component.json_args)["url"] == "http://localhost:8000/import"
     assert not page.get("file_uploader")
     client.analyze.assert_not_called()
+
+    def fake_render(*, url, key, on_change):
+        import streamlit
+        def finish():
+            streamlit.session_state[key] = {"analysis_id": result.analysis_id, "sequence": 1}
+            on_change()
+        streamlit.button("Zakończ import", key="finish_file_import", on_click=finish)
+
+    monkeypatch.setattr(file_import_component, "_file_import", fake_render)
+    page.run()
+    page.button(key="finish_file_import").click().run()
+    assert not page.exception
+    assert page.query_params["view"] == "analysis"
+    assert page.query_params["analysis_id"] == result.analysis_id
+    assert len(page.dataframe[0].value) == len(result.events)
 
 
 def test_saved_file_analysis_opens_from_link_once_and_new_input_replaces_it(monkeypatch):
@@ -224,6 +269,7 @@ def test_saved_file_analysis_opens_from_link_once_and_new_input_replaces_it(monk
     page.run()
     client.analysis.assert_called_once()
     page.button(key="new_analysis").click().run()
+    page.button(key="mode_text").click().run()
     page.text_area(key="analysis_text").set_value("\n".join(sample()["logs"]))
     page.button(key="submit_analysis").click().run()
     page.button(key="confirm_analysis").click().run()

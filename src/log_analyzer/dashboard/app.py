@@ -215,7 +215,7 @@ def render_home() -> None:
     cards = [
         ("analysis", "Analiza logów",
          "Przesyłanie logów, analiza reguł oraz uruchamianie modeli."),
-        ("findings", "Wykrycia i anomalie",
+        ("findings", "Historia analiz",
          "Sygnały do sprawdzenia, uzasadnienia reguł i zdarzenia źródłowe."),
         ("history", "Historia raportów",
          "Wyszukiwanie zapisanych raportów, szczegóły i pobieranie JSON."),

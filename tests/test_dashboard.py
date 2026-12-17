@@ -265,9 +265,85 @@ def test_evaluation_shows_model_catalog_without_experiments_section(monkeypatch)
     assert any(metric.label == "Precision" and metric.value == "75.00%" for metric in app.metric)
     assert not any(button.key == "refresh_evaluation" for button in app.button)
     assert not any("Nie ma osobnych wyników" in element.value for element in app.info)
-    api.evaluation.assert_not_called()
+    api.evaluation.assert_called_once()
     api.models.assert_called_once()
     api.history.assert_not_called()
+
+
+def test_evaluation_renders_tfidf_baseline_comparison_and_confusion_matrices(monkeypatch):
+    api = mock_api(monkeypatch)
+    api.models.return_value = ModelCatalogResponse(models=[
+        {
+            "model_id": "hdfs_v1_tfidf_logreg", "title": "HDFS_v1 · TF-IDF + Logistic Regression",
+            "dataset": "HDFS_v1", "task": "klasyfikacja bloku HDFS", "input_type": "hdfs_event_sequences",
+            "training_type": "supervised", "note": "Bazowy TF-IDF.", "available": True,
+            "metrics": {
+                "split": "stratified 80/20", "n_train": 460048, "n_test": 115013,
+                "precision": 0.9490, "recall": 0.9997, "f1": 0.9737,
+                "confusion_matrix_labels_normal_anomaly": [[111464, 181], [1, 3367]],
+            },
+        },
+        {
+            "model_id": "hdfs_v1_count_logreg", "title": "HDFS_v1 · zliczenia + Logistic Regression",
+            "dataset": "HDFS_v1", "task": "klasyfikacja bloku HDFS", "input_type": "hdfs_event_sequences",
+            "training_type": "supervised", "note": "Wariant zliczeniowy.", "available": True,
+            "metrics": {
+                "split": "stratified 80/20", "n_train": 460048, "n_test": 115013,
+                "precision": 0.9768, "recall": 0.9994, "f1": 0.9880,
+                "confusion_matrix_labels_normal_anomaly": [[111565, 80], [2, 3366]],
+            },
+        },
+    ])
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app.button(key="tile_evaluation").click().run()
+    assert not app.exception
+    assert [sub.value for sub in app.subheader] == [
+        "Porównanie z rozwiązaniem bazowym TF-IDF",
+        "Modele dostępne w projekcie",
+    ]
+    # Tabela porównawcza + dwie macierze pomyłek 2x2 dla obu modeli
+    assert len(app.dataframe) == 3
+    comparison_df = app.dataframe[0].value
+    assert "(bazowy TF-IDF)" in comparison_df.iloc[0]["Model"]
+    assert comparison_df.iloc[0]["Δ F1 vs TF-IDF"] == "bazowy"
+    assert comparison_df.iloc[1]["Δ F1 vs TF-IDF"] == "+1.43 pp"
+    assert "TN=111,464" in comparison_df.iloc[0]["Macierz pomyłek [TN, FP / FN, TP]"]
+    cm_df = app.dataframe[1].value
+    assert list(cm_df["Przewidziano 0 (normalne)"]) == ["111,464 (TN)", "1 (FN)"]
+    assert list(cm_df["Przewidziano 1 (anomalia)"]) == ["181 (FP)", "3,367 (TP)"]
+
+
+def test_evaluation_renders_experiments_with_synthetic_warning_and_tfidf_delta(monkeypatch):
+    api = mock_api(monkeypatch)
+    api.models.return_value = ModelCatalogResponse(models=[{
+        "model_id": "test_model", "title": "Model testowy", "dataset": "Test",
+        "task": "Wykrywanie", "input_type": "raw_line", "training_type": "supervised",
+        "note": "Test", "available": True, "metrics": {"precision": 0.75},
+    }])
+    api.evaluation.return_value = EvaluationResults.model_validate({
+        "experiments": [
+            {
+                "model": "tfidf-logreg-baseline", "date": "2026-11-16", "dataset": "demo",
+                "data_source": "synthetic", "class_labels": [0, 1],
+                "split": {"train": 70, "val": 0, "test": 14},
+                "test": {"precision": 0.75, "recall": 0.60, "f1": 0.6667, "confusion_matrix": [[8, 1], [2, 3]], "n": 14},
+            },
+            {
+                "model": "count-logreg-v2", "date": "2026-11-17", "dataset": "demo",
+                "data_source": "synthetic", "class_labels": [0, 1],
+                "split": {"train": 70, "val": 0, "test": 14},
+                "test": {"precision": 0.80, "recall": 0.80, "f1": 0.8000, "confusion_matrix": [[8, 1], [1, 4]], "n": 14},
+            },
+        ],
+    })
+    app = AppTest.from_file(str(APP)).run(timeout=15)
+    app.button(key="tile_evaluation").click().run()
+    assert not app.exception
+    assert any("Wyniki eksperymentów porównawczych" == sub.value for sub in app.subheader)
+    assert any("syntetyczne" in warn.value for warn in app.warning)
+    exp_df = app.dataframe[0].value
+    assert "(bazowy TF-IDF)" in exp_df.iloc[0]["Model"]
+    assert exp_df.iloc[1]["Δ F1 vs TF-IDF"] == "+13.33 pp"
 
 
 def test_report_can_return_to_analysis(monkeypatch):

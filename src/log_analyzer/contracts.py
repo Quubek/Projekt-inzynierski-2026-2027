@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraint
 
 MAX_LOG_LINE_CHARS = 10000
 MAX_LOG_LINES = 10000
+MAX_AUTO_REPORTS = 10
 LogLine = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_LOG_LINE_CHARS)]
 
 
@@ -34,12 +35,16 @@ class AnalysisSourceOptions(BaseModel):
 class AnalyzeRequest(AnalysisSourceOptions):
     logs: list[LogLine] = Field(min_length=1, max_length=MAX_LOG_LINES)
     model_id: str = Field(default="auto", min_length=1, max_length=100)
+    generate_reports: bool = False
+    report_mode: Literal["per_finding", "combined"] = "per_finding"
 
 
 class MixedAnalyzeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     logs: list[LogLine] = Field(min_length=1, max_length=MAX_LOG_LINES)
+    generate_reports: bool = False
+    report_mode: Literal["per_finding", "combined"] = "per_finding"
 
 
 class ModelCatalogItem(BaseModel):
@@ -89,6 +94,8 @@ class ModelPredictionRequest(BaseModel):
     feature_rows: list[list[FiniteFloat]] | None = Field(default=None, min_length=1, max_length=100)
     feature_names: list[str] | None = Field(default=None, min_length=1, max_length=3000)
     item_ids: list[str] | None = Field(default=None, max_length=100)
+    generate_reports: bool = False
+    report_mode: Literal["per_finding", "combined"] = "per_finding"
 
     @model_validator(mode="after")
     def require_one_input(self):
@@ -269,7 +276,8 @@ class AnalysisResponse(BaseModel):
     events: list[NormalizedEvent]
     groups: list[EventGroup]
     detection_status: Literal["not_configured", "not_run", "completed", "partial"] = "not_configured"
-    reporting_status: Literal["not_run"] = "not_run"
+    reporting_status: Literal["not_run", "no_findings", "completed", "partial", "failed"] = "not_run"
+    reports: list["RaportZdarzen"] = Field(default_factory=list)
     warnings: list[str]
     diagnostics: list[str] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
@@ -370,7 +378,7 @@ class RaportZdarzen(BaseModel):
     group_ids: list[str] = Field(default_factory=list)
     hosts: list[str] = Field(default_factory=list)
     liczba_zdarzen_bez_hosta: int = Field(default=0, ge=0)
-    generation_mode: Literal["manual"] = "manual"
+    generation_mode: Literal["manual", "automatic"] = "manual"
     finding: Finding | None = None
     related_findings: list[RelatedFinding] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
@@ -402,6 +410,9 @@ class RaportZdarzen(BaseModel):
         if facts.events_with_host != self.liczba_zdarzen - self.liczba_zdarzen_bez_hosta:
             raise ValueError("Licznik hostów jest niezgodny z metadanymi raportu.")
         return self
+
+
+AnalysisResponse.model_rebuild()
 
 
 class ReportSummary(BaseModel):

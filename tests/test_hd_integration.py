@@ -214,6 +214,7 @@ def test_dashboard_can_select_new_thunderbird_model(repo_models, monkeypatch):
     page = AppTest.from_file(str(APP), default_timeout=15)
     page.query_params["view"] = "analysis"
     page.run()
+    page.button(key="mode_text").click().run()
     page.selectbox(key="analysis_source_id").set_value("thunderbird").run()
     page.selectbox(key="analysis_model_id").set_value("thunderbird_alert_loghub20_recall")
     page.text_area(key="analysis_text").set_value(

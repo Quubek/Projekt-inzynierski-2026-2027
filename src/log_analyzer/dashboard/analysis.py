@@ -8,12 +8,12 @@ from datetime import datetime
 from uuid import UUID
 
 import streamlit as st
-import streamlit.components.v1 as components
 from pydantic import ValidationError
 
 from log_analyzer.contracts import (
     MAX_LOG_LINES, AnalysisResponse, AnalyzeRequest, ModelDetectionRequest, ModelPredictionRequest,
 )
+from log_analyzer.dashboard.file_import import render_file_import
 from log_analyzer.dashboard.models import _trace_rows
 from log_analyzer.dashboard.model_picker import render_model_picker
 from log_analyzer.detection.model_choices import choice_metadata, preferred_model
@@ -318,6 +318,10 @@ def render_saved_analysis() -> None:
         render_analysis_result(result)
 
 
+def _select_input_mode(mode: str) -> None:
+    st.session_state["analysis_input_mode"] = mode
+
+
 def render_analysis() -> None:
     st.caption("ANALIZATOR LOGÓW / ANALIZA")
     st.title("Analiza logów")
@@ -327,14 +331,26 @@ def render_analysis() -> None:
         st.button("Przeprowadź nową analizę", key="new_analysis", on_click=start_new_analysis)
         render_saved_analysis()
         return
-    mode = st.radio(
-        "Źródło logów", ["Wklej tekst", "Prześlij plik"],
-        horizontal=True, key="analysis_input_mode",
+    mode = st.session_state.get("analysis_input_mode")
+    if mode not in ("text", "file"):
+        mode = None
+    text_col, file_col = st.columns(2)
+    text_col.button(
+        "Analiza z tekstu", key="mode_text", width="stretch",
+        type="primary" if mode == "text" else "secondary",
+        on_click=_select_input_mode, args=("text",),
     )
-    if mode == "Prześlij plik":
+    file_col.button(
+        "Analiza z pliku", key="mode_file", width="stretch",
+        type="primary" if mode == "file" else "secondary",
+        on_click=_select_input_mode, args=("file",),
+    )
+    if mode is None:
+        render_saved_analysis()
+        return
+    if mode == "file":
         upload_url = os.getenv("API_PUBLIC_URL", "http://localhost:8000").rstrip("/") + "/import"
-        st.caption("Wybierz format lub model i prześlij plik. Po analizie kliknij przycisk przejścia do wyników i raportowania.")
-        components.iframe(upload_url, height=1000, scrolling=True)
+        render_file_import(upload_url)
         return
     api_url = os.getenv("API_URL", "http://127.0.0.1:8000")
     try:
@@ -353,15 +369,13 @@ def render_analysis() -> None:
     is_trace = bool(selected_model and selected_model["input_type"] == "trace_features")
     with st.form("analysis_form"):
         trace_upload = None
-        if model_id == "auto" or is_trace:
-            trace_upload = st.file_uploader("CSV TraceBench" if is_trace else "Opcjonalny CSV TraceBench — zamiast tekstu",
-                                           type=["csv"], key="analysis_trace_csv")
-        with st.expander("Informacje o źródle"):
-            zone = st.text_input("Strefa czasowa źródła — opcjonalnie", placeholder="Europe/Warsaw lub UTC", key="source_timezone").strip()
-            year_text = st.text_input("Rok źródła — tylko dla wpisów SSH bez roku", placeholder="np. 2026", max_chars=4, key="source_year").strip()
-            scope = st.selectbox("Kompletność danych", ["unknown", "sample", "complete"],
-                                 format_func=lambda value: {"unknown": "Nie ustalono", "sample": "Próbka danych", "complete": "Deklaruję pełny zapis"}[value], key="source_scope")
-            st.caption("Nie wpisuj strefy laptopa, jeśli nie znasz strefy zapisanej w źródle. Strefa jawna w logu ma pierwszeństwo.")
+        if is_trace:
+            trace_upload = st.file_uploader("CSV TraceBench", type=["csv"], key="analysis_trace_csv")
+        zone = st.text_input("Strefa czasowa źródła — opcjonalnie", placeholder="Europe/Warsaw lub UTC", key="source_timezone").strip()
+        year_text = st.text_input("Rok źródła — tylko dla wpisów SSH bez roku", placeholder="np. 2026", max_chars=4, key="source_year").strip()
+        scope = st.selectbox("Kompletność danych", ["unknown", "sample", "complete"],
+                             format_func=lambda value: {"unknown": "Nie ustalono", "sample": "Próbka danych", "complete": "Deklaruję pełny zapis"}[value], key="source_scope")
+        st.caption("Nie wpisuj strefy laptopa, jeśli nie znasz strefy zapisanej w źródle. Strefa jawna w logu ma pierwszeństwo.")
         text = ""
         if not is_trace:
             text = st.text_area(
@@ -420,14 +434,14 @@ def render_analysis() -> None:
                 model_title = model["title"]
                 model_request = ModelPredictionRequest(model_id=model_id, feature_names=feature_names,
                                                       feature_rows=feature_rows, item_ids=item_ids, data_scope=scope)
-                reason = "CSV ma nagłówek TraceBench; reguły tekstowe nie mają zastosowania do tabeli cech."
+                reason = "CSV ma nagłówek TraceBench; reguły tekstowe nie mają zastosowania do tabeli cech. TraceBench ocenia liczniki; reguły tekstowe nie mają zastosowania."
                 request_kind = "prediction"
             else:
                 if has_trace_csv:
                     raise ValueError("CSV można użyć tylko z formatem HDFS_v3 TraceBench.")
                 if model_id == "auto":
                     if not logs:
-                        raise ValueError("Wklej logi albo dodaj CSV TraceBench.")
+                        raise ValueError("Wklej logi do analizy.")
                     with api_client.ReportsApi(api_url) as api:
                         detection = api.detect_model(ModelDetectionRequest(logs=logs[:100], log_format="raw"))
                     if not detection.model_id:
@@ -435,7 +449,7 @@ def render_analysis() -> None:
                     model_id = detection.model_id
                     reason = detection.reason
                 else:
-                    reason = "Model wybrano ręcznie z katalogu dostępnych artefaktów."
+                    reason = "Źródło, format i model wybrano ręcznie."
                 if model_id not in model_by_id:
                     raise ValueError("Automatycznie rozpoznano model, ale jego artefakt nie jest dostępny. Wybierz model ręcznie.")
                 model = model_by_id[model_id]
@@ -454,14 +468,20 @@ def render_analysis() -> None:
                     )
                     model_request = request
                     request_kind = "analysis"
-                    reason += (" HDFS zachowuje kontekst bloku." if parser_format == "hdfs"
-                               else " Model otrzyma wpisy niewskazane przez reguły.")
+                    reason += (
+                        " Reguły zostaną sprawdzone, a model otrzyma wszystkie wpisy dla zachowania sekwencji HDFS."
+                        if parser_format == "hdfs"
+                        else " Reguły zostaną sprawdzone przed modelem; model otrzyma tylko nieobjęte wpisy."
+                    )
                 else:
                     if not logs:
                         raise ValueError("Wklej co najmniej jeden wpis logu.")
                     model_request = ModelPredictionRequest(model_id=model_id, logs=logs, data_scope=scope)
                     request_kind = "prediction"
-                    reason += " Reguły tekstowe zostaną sprawdzone przed modelem."
+                    if model["input_type"] == "hadoop_application":
+                        reason += " Reguły zostaną sprawdzone, a model zachowa pełny kontekst aplikacji."
+                    else:
+                        reason += " Reguły zostaną sprawdzone przed modelem; modele liniowe otrzymają niewskazane wpisy."
             st.session_state["pending_analysis"] = {
                 "kind": request_kind, "request": model_request.model_dump(mode="json"),
                 "title": model_title, "reason": reason,
@@ -474,15 +494,27 @@ def render_analysis() -> None:
 
     pending_analysis = st.session_state.get("pending_analysis")
     if pending_analysis:
-        st.info(f"Przed uruchomieniem: **{pending_analysis['title']}**. {pending_analysis['reason']}")
-        st.caption(f"Źródło danych: {pending_analysis['source']} · Format wejścia: {pending_analysis['input_format']}")
         suggested = model_by_id[pending_analysis["request"]["model_id"]]
         metadata = choice_metadata(suggested)
-        st.caption(metadata["source_description"] + " " + metadata["input_description"])
+        summary_line = (
+            f"Źródło danych: {pending_analysis['source']}. "
+            f"Format wejścia: {pending_analysis['input_format']}. "
+            f"Model: {pending_analysis['title']}."
+        )
+        reason_line = f"{pending_analysis['reason']} {metadata['source_description']} {metadata['input_description']}"
+        st.info(f"{summary_line}\n\n{reason_line}")
         if source_id == "auto":
-            st.button("Zmień wybór źródła lub modelu", key="edit_detected_model", on_click=edit_detected_model,
-                      args=(suggested,))
-        if st.button("Potwierdź i uruchom analizę", key="confirm_analysis", type="primary"):
+            edit_col, confirm_col, _ = st.columns([1.4, 1.4, 2.2])
+            edit_col.button("Zmień wybór źródła lub modelu", key="edit_detected_model", width="stretch",
+                            on_click=edit_detected_model, args=(suggested,))
+            confirmed = confirm_col.button("Potwierdź i uruchom analizę", key="confirm_analysis",
+                                           type="primary", width="stretch")
+        else:
+            confirm_col, _ = st.columns([1.4, 3.6])
+            confirmed = confirm_col.button("Potwierdź i uruchom analizę", key="confirm_analysis",
+                                           type="primary", width="stretch")
+        st.caption("Sprawdź proponowany wybór powyżej. Dane nie zostały jeszcze przesłane do analizy.")
+        if confirmed:
             try:
                 with api_client.ReportsApi(api_url) as api:
                     if pending_analysis["kind"] == "analysis":
@@ -516,7 +548,7 @@ def render_analysis() -> None:
 
 
 def start_new_analysis():
-    for key in ("analysis_result", "analysis_result_fingerprint", "loaded_import_id", "pending_analysis"):
+    for key in ("analysis_result", "analysis_result_fingerprint", "loaded_import_id", "pending_analysis", "analysis_input_mode"):
         st.session_state.pop(key, None)
     navigate("analysis")
 

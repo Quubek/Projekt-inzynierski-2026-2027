@@ -4,53 +4,283 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Import pliku — Analizator logów</title>
 <style>
-:root {color-scheme:dark;font:16px/1.55 system-ui,sans-serif;color:#f1f5f9;background:#0f172a}
-body {max-width:780px;margin:0 auto;padding:24px;box-sizing:border-box}
-h1 {font-size:1.5rem;margin:0 0 8px} p {margin:8px 0 18px;color:#cbd5e1}
-form {display:grid;gap:16px} label {display:grid;gap:6px} .row {display:grid;grid-template-columns:1fr 1fr;gap:16px}
-input,select,button {font:inherit;color:inherit;background:#1e293b;border:1px solid #64748b;border-radius:8px;padding:10px;min-width:0}
-button {cursor:pointer;background:#38bdf8;color:#0f172a;font-weight:650} button:disabled {opacity:.55;cursor:wait}
-button.secondary {background:#1e293b;color:#f1f5f9} #status {white-space:pre-wrap} #status.error {color:#fca5a5}
-a {color:#38bdf8} progress {width:100%;accent-color:#38bdf8} small {color:#94a3b8}
-a.button {display:inline-block;padding:10px 16px;border-radius:8px;background:#38bdf8;color:#0f172a;font-weight:650;text-decoration:none}
-section.result {margin-top:20px;padding:16px;border:1px solid #475569;border-radius:12px;background:#111c31}
-[hidden] {display:none!important} @media(max-width:520px) {.row {grid-template-columns:1fr} body {padding:16px}}
+:root {
+  color-scheme: dark;
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --text: #f1f5f9;
+  --muted: rgba(241, 245, 249, 0.62);
+  --border: rgba(241, 245, 249, 0.2);
+  --primary: #38bdf8;
+  --primary-hover: #7dd3fc;
+  --danger-bg: rgba(255, 75, 75, 0.14);
+  --danger-text: #fca5a5;
+  --info-bg: rgba(56, 189, 248, 0.12);
+  font: 14px/1.6 "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 2px 0 24px; background: var(--bg); color: var(--text); }
+form { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+label.field-label, .field > span.label-text { font-size: 14px; font-weight: 400; color: var(--text); line-height: 1.4; }
+small, .caption { display: block; font-size: 13px; line-height: 1.5; color: var(--muted); margin: 0; }
+input[type="text"], input:not([type]), input[type="number"], select {
+  width: 100%;
+  height: 40px;
+  font: inherit;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f1f5f9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+input:focus, select:focus { border-color: var(--primary); }
+input:disabled, select:disabled { opacity: 0.55; cursor: not-allowed; }
+input::placeholder { color: rgba(241, 245, 249, 0.42); }
+
+.file-dropzone {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px dashed rgba(241, 245, 249, 0.25);
+  border-radius: 8px;
+  transition: border-color 120ms ease;
+}
+.file-dropzone:focus-within, .file-dropzone:hover { border-color: var(--primary); }
+input[type="file"] {
+  width: 100%;
+  font: inherit;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin-right: 12px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+input[type="file"]::file-selector-button:hover { border-color: var(--primary); color: var(--primary); }
+
+details.st-expander {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  overflow: hidden;
+}
+details.st-expander > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--text);
+  user-select: none;
+}
+details.st-expander > summary::-webkit-details-marker { display: none; }
+details.st-expander > summary::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f1f5f9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  transition: transform 150ms ease;
+}
+details.st-expander[open] > summary::before { transform: rotate(90deg); }
+details.st-expander > summary:hover { color: var(--primary); }
+.expander-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.expander-body p { margin: 0; white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--text); }
+
+.st-form {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 2px;
+}
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 2px; }
+button, a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 38px;
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: 400;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: #0f172a;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+button:hover:not(:disabled), a.button:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+button.secondary {
+  background: rgba(30, 41, 59, 0.65);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+button.secondary:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); background: rgba(30, 41, 59, 0.9); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.st-info-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--info-bg);
+  color: var(--text);
+}
+.st-info-box p { margin: 0 0 6px; }
+.st-info-box p:last-child { margin-bottom: 0; }
+.confirmation-wrap { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.confirmation-wrap .st-info-box { margin-top: 0; }
+
+section.result-card {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+section.result-card h2 { font-size: 1.05rem; font-weight: 600; margin: 0; }
+section.result-card p { margin: 0; color: var(--text); }
+
+progress {
+  width: 100%;
+  height: 8px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  accent-color: var(--primary);
+}
+progress::-webkit-progress-bar { background: var(--surface); border-radius: 999px; }
+progress::-webkit-progress-value { background: var(--primary); border-radius: 999px; }
+
+#status { margin: 12px 0 0; white-space: pre-wrap; font-size: 14px; color: var(--muted); }
+#status:empty { display: none; }
+#status.error {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+[hidden] { display: none !important; }
 </style>
-<h1>Import pliku</h1>
-<p>Plik UTF-8 .log, .txt, JSONL albo CSV TraceBench. Logi: do 2 GB (2048 MiB) i __MAX_LINES__ niepustych wpisów.
-Pojedynczy wpis: do 10 000 znaków. Wszystkie limity obowiązują jednocześnie.</p>
+
 <form id="upload">
-  <label>Plik z logami lub cechami<input id="file" type="file" accept=".log,.txt,.jsonl,.json,.csv" required></label>
-  <label>Źródło danych<select id="source" disabled><option value="auto">Rozpoznaj automatycznie</option></select></label>
+  <label class="field">
+    <span class="label-text">Źródło danych</span>
+    <select id="source" disabled><option value="auto">Rozpoznaj automatycznie</option></select>
+  </label>
   <small id="source-description">Po dodaniu pliku aplikacja zaproponuje źródło, format wejścia i model. Przed analizą potwierdzisz wybór.</small>
-  <div class="row">
-    <label id="format-field" hidden>Format wejścia<select id="input-format"></select></label>
-    <label id="model-field" hidden>Model<select id="model"></select></label>
-  </div>
+
+  <label id="format-field" class="field" hidden>
+    <span class="label-text">Format wejścia</span>
+    <select id="input-format"></select>
+  </label>
+  <label id="model-field" class="field" hidden>
+    <span class="label-text">Model</span>
+    <select id="model"></select>
+  </label>
   <small id="input-description" hidden></small>
-  <details id="model-details" hidden><summary>Szczegóły modelu</summary><p id="model-note"></p><small>Metryki i porównania są dostępne w zakładce Ocena modeli.</small></details>
-  <label>Kompletność danych<select id="scope"><option value="unknown">Nie ustalono</option><option value="sample">Próbka danych</option><option value="complete">Deklaruję pełny zapis</option></select></label>
-  <div class="row">
-    <label>Strefa czasowa źródła — opcjonalnie<input id="zone" placeholder="Europe/Warsaw lub UTC" maxlength="100"></label>
-    <label>Rok dla SSH bez roku — opcjonalnie<input id="year" type="number" min="1900" max="2100" step="1" placeholder="np. 2026"></label>
+
+  <details id="model-details" class="st-expander" hidden>
+    <summary>Szczegóły modelu</summary>
+    <div class="expander-body">
+      <p id="model-note"></p>
+      <small>Metryki i porównania są dostępne w zakładce Ocena modeli.</small>
+    </div>
+  </details>
+
+  <div class="st-form">
+    <label class="field">
+      <span class="label-text">Strefa czasowa źródła — opcjonalnie</span>
+      <input id="zone" type="text" placeholder="Europe/Warsaw lub UTC" maxlength="100">
+    </label>
+    <label class="field">
+      <span class="label-text">Rok źródła — tylko dla wpisów SSH bez roku</span>
+      <input id="year" type="number" min="1900" max="2100" step="1" placeholder="np. 2026">
+    </label>
+    <label class="field">
+      <span class="label-text">Kompletność danych</span>
+      <select id="scope">
+        <option value="unknown">Nie ustalono</option>
+        <option value="sample">Próbka danych</option>
+        <option value="complete">Deklaruję pełny zapis</option>
+      </select>
+    </label>
+    <small>Nie wpisuj strefy laptopa, jeśli nie znasz strefy zapisanej w źródle. Strefa jawna w logu ma pierwszeństwo.</small>
+
+    <label class="field">
+      <span class="label-text">Plik z logami lub cechami</span>
+      <span class="file-dropzone">
+        <input id="file" type="file" accept=".log,.txt,.jsonl,.json,.csv" required>
+      </span>
+    </label>
+    <small>Przesyłanie pliku UTF-8 (.log, .txt, JSONL lub CSV TraceBench): do 2 GB (2048 MiB).</small>
+    <small>Puste wiersze są pomijane. Maksymalnie __MAX_LINES__ niepustych wpisów w jednej paczce (do 10 000 znaków we wpisie).</small>
+
+    <div class="button-row">
+      <button id="submit" type="submit" disabled>Przygotuj analizę regułami i modelem</button>
+      <button id="cancel" class="secondary" type="button" hidden>Przerwij przesyłanie</button>
+    </div>
   </div>
-  <small>Podaj strefę źródła tylko wtedy, gdy ją znasz. Jawna strefa w logu ma pierwszeństwo.</small>
-  <button id="submit" type="submit" disabled>Przygotuj analizę</button>
-  <button id="cancel" class="secondary" type="button" hidden>Przerwij przesyłanie</button>
 </form>
-<section id="confirmation" class="result" hidden>
-  <h2>Potwierdź analizę</h2>
-  <p id="selection-summary"></p>
-  <p id="selection-reason"></p>
-  <button id="confirm-analysis" type="button">Potwierdź i uruchom analizę</button>
-  <button id="edit-selection" class="secondary" type="button">Zmień wybór źródła lub modelu</button>
+
+<section id="confirmation" class="confirmation-wrap" hidden>
+  <div class="st-info-box">
+    <p id="selection-summary"></p>
+    <p id="selection-reason"></p>
+  </div>
+  <div class="button-row">
+    <button id="edit-selection" class="secondary" type="button">Zmień wybór źródła lub modelu</button>
+    <button id="confirm-analysis" type="button">Potwierdź i uruchom analizę</button>
+  </div>
 </section>
+
 <progress id="progress" max="100" value="0" hidden aria-label="Postęp przesyłania"></progress>
 <p id="status" role="status" aria-live="polite"></p>
-<section id="results" class="result" hidden>
+
+<section id="results" class="result-card" hidden>
   <h2>Analiza zakończona</h2>
   <p id="summary"></p>
-  <p><a id="results-link" class="button" href="#" target="_blank" rel="noopener" title="Otwiera wyniki w nowej karcie">Przejdź do wyników i przygotuj raport</a></p>
+  <div class="button-row">
+    <a id="results-link" class="button" href="#" target="_blank" rel="noopener" title="Otwiera wyniki w nowej karcie">Przejdź do wyników i przygotuj raport</a>
+  </div>
   <small>Wyniki otworzą się w nowej karcie. W dashboardzie wybierzesz wskazania, grupy lub pojedyncze logi, a potem sprawdzisz zakres raportu.</small>
 </section>
 <script>
@@ -60,24 +290,54 @@ const byId = id => document.getElementById(id);
 let activeRequest = null;
 let preparing = false;
 let pendingAnalysis = null;
+let lastAnalysisId = null;
+function isEmbedded() {
+  return typeof window !== 'undefined' && Boolean(window.parent) && window.parent !== window;
+}
+function notifyParent(payload) {
+  if (isEmbedded()) window.parent.postMessage(payload, '*');
+}
+function syncFrameHeight() {
+  if (isEmbedded() && typeof document !== 'undefined' && document.body) {
+    notifyParent({type: 'log_analyzer:resize', height: Math.ceil(document.body.scrollHeight) + 16});
+  }
+}
 function status(message, error = false) {
   byId('status').textContent = message;
   byId('status').className = error ? 'error' : '';
+  syncFrameHeight();
 }
 function finished() {
   activeRequest = null;
   setBusy(false);
   byId('cancel').hidden = true;
   byId('progress').hidden = true;
+  syncFrameHeight();
 }
 function showResults(data) {
+  lastAnalysisId = data.analysis_id;
   byId('summary').textContent = `Zdarzenia: ${data.event_count} · Wykrycia: ${data.finding_count}`;
   const link = byId('results-link');
   const url = new URL(dashboardUrl);
   url.searchParams.set('view', 'analysis');
   url.searchParams.set('analysis_id', data.analysis_id);
   link.href = url.href;
+  if (isEmbedded()) {
+    status('Analiza zakończona. Otwieranie wyników…');
+    notifyParent({type: 'log_analyzer:analysis_completed', analysis_id: data.analysis_id});
+    return;
+  }
   byId('results').hidden = false;
+  syncFrameHeight();
+}
+byId('results-link').onclick = event => {
+  if (isEmbedded() && lastAnalysisId) {
+    event.preventDefault();
+    notifyParent({type: 'log_analyzer:analysis_completed', analysis_id: lastAnalysisId});
+  }
+};
+if (typeof window !== 'undefined' && typeof ResizeObserver !== 'undefined' && document.body) {
+  new ResizeObserver(syncFrameHeight).observe(document.body);
 }
 byId('cancel').onclick = () => activeRequest?.abort();
 let availableModels = [];

@@ -14,16 +14,15 @@ def _choose_analysis():
 
 
 def render_analysis_filter(api, current_id):
-    with st.expander("Wyszukaj analizę źródłową", expanded=False):
-        if "analysis_search" not in st.session_state:
-            st.session_state["analysis_search"] = st.session_state.get("saved_analysis_search", "")
-        query = st.text_input("ID analizy lub format logów", key="analysis_search", max_chars=512).strip()
-        st.session_state["saved_analysis_search"] = query
-        history = api.analyses(limit=100, query=query or None)
-        if history.total > 100:
-            offset, size, _ = page_controls(history.total, "analysis_choices", query)
-            history = api.analyses(limit=size, offset=offset, query=query or None)
-        st.caption(f"Analizy pasujące do wyszukiwania: {history.total}. Data oznacza utworzenie analizy, w UTC.")
+    if "analysis_search" not in st.session_state:
+        st.session_state["analysis_search"] = st.session_state.get("saved_analysis_search", "")
+    query = st.text_input("ID analizy lub format logów", key="analysis_search", max_chars=512).strip()
+    st.session_state["saved_analysis_search"] = query
+    history = api.analyses(limit=100, query=query or None)
+    if history.total > 100:
+        offset, size, _ = page_controls(history.total, "analysis_choices", query)
+        history = api.analyses(limit=size, offset=offset, query=query or None)
+    st.caption(f"Analizy pasujące do wyszukiwania: {history.total}. Data oznacza utworzenie analizy, w UTC.")
     choices = {item.analysis_id: item for item in history.analyses}
     if current_id and current_id not in choices:
         found = api.analyses(limit=1, query=current_id).analyses

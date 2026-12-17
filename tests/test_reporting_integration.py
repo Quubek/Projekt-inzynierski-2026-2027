@@ -270,6 +270,7 @@ def test_dashboard_can_generate_and_open_report_through_real_api(ollama_client, 
     page = AppTest.from_file(str(ROOT / "src/log_analyzer/dashboard/app.py"), default_timeout=15)
     page.query_params["view"] = "analysis"
     page.run()
+    page.button(key="mode_text").click().run()
     payload = json.loads((ROOT / "data/samples/ssh_request.json").read_text(encoding="utf-8"))
     page.text_area(key="analysis_text").set_value("\n".join(payload["logs"]))
     page.button(key="submit_analysis").click().run()

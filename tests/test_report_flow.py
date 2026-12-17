@@ -175,3 +175,57 @@ def test_preview_without_session_draft_offers_return(flow):
     page.run()
     assert not page.exception and page.info
     llm.chat.assert_not_called()
+
+
+def test_analyze_and_report_generates_per_finding_and_combined_reports(flow):
+    backend, _, llm = flow
+    logs = [
+        line("10.0.0.1:50010:Got exception while serving blk_1 to /10.0.0.2:", level="WARN"),
+        line("odd anomalous pattern blk_2 peer 192.0.2.10"),
+    ]
+    response = backend.post("/api/v1/analyze-and-report", json={"logs": logs})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["reporting_status"] == "completed"
+    assert len(data["findings"]) == 2
+    assert len(data["reports"]) == 2
+    assert all(report["generation_mode"] == "automatic" for report in data["reports"])
+    assert {report["finding"]["finding_id"] for report in data["reports"]} == {f["finding_id"] for f in data["findings"]}
+    saved = backend.get("/api/v1/analyses/" + data["analysis_id"]).json()
+    assert saved["reporting_status"] == "completed" and len(saved["reports"]) == 2
+    assert backend.get("/api/v1/reports").json()["total"] == 2
+
+    combined = backend.post("/api/v1/analyze", json={
+        "logs": logs, "generate_reports": True, "report_mode": "combined",
+    }).json()
+    assert combined["reporting_status"] == "completed"
+    assert len(combined["reports"]) == 1
+    assert combined["reports"][0]["generation_mode"] == "automatic"
+    assert len(combined["reports"][0]["findings"]) == 2
+
+
+def test_analyze_and_report_handles_no_findings_and_ollama_offline(flow):
+    backend, _, llm = flow
+    llm.chat.reset_mock()
+    clean = backend.post("/api/v1/analyze-and-report", json={
+        "logs": [line("Receiving block blk_9 src: /10.0.0.1:1234 dest: /10.0.0.2:50010")],
+    })
+    assert clean.status_code == 200
+    clean_data = clean.json()
+    assert clean_data["findings"] == []
+    assert clean_data["reporting_status"] == "no_findings"
+    assert clean_data["reports"] == []
+    llm.chat.assert_not_called()
+
+    llm.chat.side_effect = ConnectionError("Ollama wyłączona")
+    failed = backend.post("/api/v1/analyze-and-report", json={
+        "logs": [line("10.0.0.1:50010:Got exception while serving blk_1 to /10.0.0.2:", level="WARN")],
+    })
+    assert failed.status_code == 200
+    failed_data = failed.json()
+    assert len(failed_data["findings"]) == 1
+    assert failed_data["reporting_status"] == "failed"
+    assert failed_data["reports"] == []
+    assert any("Ollamą" in warning for warning in failed_data["warnings"])
+    saved = backend.get("/api/v1/analyses/" + failed_data["analysis_id"]).json()
+    assert saved["reporting_status"] == "failed" and len(saved["findings"]) == 1

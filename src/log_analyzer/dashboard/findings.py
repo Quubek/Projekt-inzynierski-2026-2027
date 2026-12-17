@@ -52,10 +52,29 @@ def _select_finding(key: str) -> None:
         st.session_state["finding_page"] = 1
         st.session_state.pop("expanded_finding_id", None)
         return
+    action = event.get("action")
+    if action in ("generate_analysis", "open_analysis_report"):
+        analysis_id = event.get("analysis_id")
+        visible_by_analysis = st.session_state.get("visible_analysis_finding_ids", {})
+        if analysis_id not in visible_by_analysis:
+            return
+        if action == "open_analysis_report":
+            report_id = st.session_state.get("analysis_reports", {}).get(analysis_id)
+            if report_id:
+                navigate("report", report_id, "findings", analysis_id=st.query_params.get("analysis_id"))
+            return
+        try:
+            with api_client.ReportsApi(os.getenv("API_URL", "http://127.0.0.1:8000")) as api:
+                analysis = api.analysis(analysis_id)
+            finding_ids = [item.finding_id for item in analysis.findings] or visible_by_analysis[analysis_id]
+        except ReportsApiError as error:
+            st.session_state.setdefault("analysis_report_errors", {})[analysis_id] = str(error)
+            return
+        prepare_report(analysis_id, "findings", finding_ids, "findings", analysis_scope=True)
+        return
     if event.get("id") not in st.session_state.get("visible_finding_ids", []):
         return
     finding_id = event["id"]
-    action = event.get("action")
     if action == "select" and isinstance(event.get("expanded"), bool):
         st.session_state["expanded_finding_id"] = finding_id if event["expanded"] else None
     elif action == "generate" and st.session_state.get("expanded_finding_id") == finding_id:
@@ -85,7 +104,8 @@ def _finding_table_row(item: Finding) -> dict:
 
 
 def _render_finding_table(groups: list[FindingAnalysisGroup], *, expanded_id: str | None,
-                          details: dict | None) -> None:
+                          details: dict | None, analysis_reports: dict[str, str] | None = None,
+                          analysis_report_errors: dict[str, str] | None = None) -> None:
     rows = []
     for group in groups:
         created = group.created_at
@@ -102,6 +122,8 @@ def _render_finding_table(groups: list[FindingAnalysisGroup], *, expanded_id: st
     _finding_table(rows=rows,
                    expanded_id=expanded_id, sort_by=st.session_state.get("finding_sort_by"),
                    sort_order=st.session_state.get("finding_sort_order"), details=details,
+                   analysis_reports=analysis_reports or {},
+                   analysis_report_errors=analysis_report_errors or {},
                    key="finding_table", on_change=lambda: _select_finding("finding_table"))
 
 
@@ -140,8 +162,8 @@ def _finding_details_data(finding: Finding, analysis: AnalysisResponse) -> dict:
 
 
 def render_findings() -> None:
-    st.caption("ANALIZATOR LOGÓW / WYKRYCIA")
-    st.title("Wykrycia i anomalie")
+    st.caption("ANALIZATOR LOGÓW / HISTORIA ANALIZ")
+    st.title("Historia analiz")
     st.caption("Sygnały wymagające sprawdzenia. Dopasowanie reguły nie potwierdza awarii ani ataku.")
     analysis_id = st.query_params.get("analysis_id")
     if analysis_id:
@@ -228,6 +250,9 @@ def render_findings() -> None:
         st.session_state["visible_finding_analysis_ids"] = {
             item.finding_id: group.analysis_id for group in history.groups for item in group.findings
         }
+        st.session_state["visible_analysis_finding_ids"] = {
+            group.analysis_id: [item.finding_id for item in group.findings] for group in history.groups
+        }
         expanded_id = st.session_state.get("expanded_finding_id")
         details = None
         if expanded_id in st.session_state["visible_finding_ids"]:
@@ -240,7 +265,14 @@ def render_findings() -> None:
                 details = {"id": expanded_id, "error": str(error)}
         else:
             expanded_id = None
-        _render_finding_table(history.groups, expanded_id=expanded_id, details=details)
+        visible_analysis_reports = {
+            aid: rid for aid, rid in st.session_state.get("analysis_reports", {}).items()
+            if aid in st.session_state["visible_analysis_finding_ids"]
+        }
+        analysis_report_errors = st.session_state.pop("analysis_report_errors", {})
+        _render_finding_table(history.groups, expanded_id=expanded_id, details=details,
+                              analysis_reports=visible_analysis_reports,
+                              analysis_report_errors=analysis_report_errors)
         render_pagination(page, pages, history.total, "Znalezione wykrycia", "finding_page", "finding", "_bottom")
     except ReportsApiError as error:
         st.error(str(error))

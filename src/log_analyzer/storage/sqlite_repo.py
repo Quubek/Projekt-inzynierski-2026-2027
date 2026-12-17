@@ -68,6 +68,16 @@ def zapisz_analize(analiza_json: str) -> None:
         polaczenie.commit()
 
 
+def aktualizuj_analize(analysis_id: str, analiza_json: str) -> None:
+    inicjalizuj_baze()
+    with closing(sqlite3.connect(SCIEZKA_BAZY)) as polaczenie:
+        polaczenie.execute(
+            "UPDATE analizy SET analiza_json = ? WHERE analysis_id = ?",
+            (analiza_json, analysis_id),
+        )
+        polaczenie.commit()
+
+
 def pobierz_analize(analysis_id: str) -> str | None:
     if not SCIEZKA_BAZY.is_file():
         return None

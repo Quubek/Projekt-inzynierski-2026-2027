@@ -19,10 +19,10 @@ KINDS = {"groups": "Grupy zdarzeń", "findings": "Wskazania reguł i modeli", "e
 SOURCES = {"rules": "Reguły", "ml": "Model ML", "both": "Reguły + model"}
 
 
-def prepare_report(analysis_id, kind, selected, back="analysis", finding_id=None):
+def prepare_report(analysis_id, kind, selected, back="analysis", finding_id=None, *, analysis_scope=False):
     st.session_state["report_draft"] = {
         "analysis_id": analysis_id, "kind": kind, "selected": list(selected),
-        "back": back, "finding_id": finding_id,
+        "back": back, "finding_id": finding_id, "analysis_scope": analysis_scope,
         "back_analysis_id": st.query_params.get("analysis_id") if back == "findings" else analysis_id,
     }
     navigate("report_preview", analysis_id=analysis_id)
@@ -154,6 +154,8 @@ def render_report_preview():
             cache[fingerprint] = str(report.report_id)
             if draft["kind"] == "findings" and len(draft["selected"]) == 1:
                 st.session_state.setdefault("finding_reports", {})[draft["selected"][0]] = str(report.report_id)
+            if draft.get("analysis_scope"):
+                st.session_state.setdefault("analysis_reports", {})[result.analysis_id] = str(report.report_id)
         except ReportsApiError as error:
             st.session_state[error_key] = str(error)
             st.rerun()
